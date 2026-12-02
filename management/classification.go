@@ -109,7 +109,7 @@ func ResolveFailure(err error) FailureResolution {
 		candidate := FailureResolution{Classification: ClassificationRetryable}
 		// The bounded graph walk must distinguish one-cause and joined unwraps
 		// so every branch participates in the documented precedence.
-		switch value := current.(type) { //nolint:errorlint
+		switch value := current.(type) { //nolint:errorlint // the walk distinguishes one-cause and joined unwraps itself.
 		case *Failure:
 			if value.Validate() == nil {
 				candidate.Classification = value.Classification

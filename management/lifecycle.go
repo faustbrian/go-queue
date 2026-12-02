@@ -227,7 +227,7 @@ func (l *WorkerLifecycle) Execute(
 	if existing {
 		select {
 		case <-entry.done:
-			return entry.result, nil
+			return entry.result, nil //nolint:nilaway // existing is true only when the helper returned a stored, non-nil entry.
 		case <-ctx.Done():
 			return l.result(command, CommandUnknown, ""), nil
 		}
@@ -382,6 +382,8 @@ func (l *WorkerLifecycle) snapshotLocked() WorkerLifecycleSnapshot {
 		default:
 			snapshot.DrainStatus = DrainInProgress
 		}
+	case DesiredActive:
+		fallthrough
 	default:
 		snapshot.State = WorkerRunning
 		snapshot.DrainStatus = DrainNotRequested
@@ -447,6 +449,8 @@ func lifecycleCommandState(action CommandAction) (DesiredState, bool) {
 		return DesiredDraining, true
 	case CommandTerminate:
 		return DesiredTerminating, true
+	case CommandRetry, CommandBulkRetry, CommandDelete, CommandPurge, CommandReplay:
+		fallthrough
 	default:
 		return "", false
 	}

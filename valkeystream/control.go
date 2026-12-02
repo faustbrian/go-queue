@@ -99,7 +99,7 @@ func (w *Worker) Execute(
 	if existing {
 		select {
 		case <-entry.done:
-			return entry.result, nil
+			return entry.result, nil //nolint:nilaway // existing is true only when the helper returned a stored, non-nil entry.
 		case <-ctx.Done():
 			return management.CommandResult{}, ctx.Err()
 		}
@@ -172,6 +172,9 @@ func (w *Worker) executeNativeCommand(
 		return w.controlResult(command, management.CommandAcknowledged, "")
 	case management.CommandReplay:
 		return w.replayNativeRecord(commandContext, transport, command)
+	case management.CommandPause, management.CommandResume, management.CommandDrain,
+		management.CommandTerminate:
+		fallthrough
 	default:
 		return w.controlResult(command, management.CommandUnsupported, "unsupported_action")
 	}

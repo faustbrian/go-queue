@@ -1,6 +1,7 @@
 package managementhttp
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,7 +25,7 @@ func FuzzStatusHandlerFailsClosed(f *testing.F) {
 		}
 		target := "/v1/status/queues?cursor=" + url.QueryEscape(cursor) +
 			"&limit=" + url.QueryEscape(limit)
-		request := httptest.NewRequest(http.MethodGet, target, nil)
+		request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 		request.Header.Set("Authorization", "Bearer transport-secret")
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)

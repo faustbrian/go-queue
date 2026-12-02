@@ -7,6 +7,9 @@ versioning and Keep a Changelog structure.
 
 ### Changed
 
+- Make enum switches list every value for the golib lint floor;
+  behavior is unchanged.
+
 - Release `adapters/rabbitmq/v2.0.0` and `adapters/service/v2.0.0` on root v2.
   The latest v1 release now receives security fixes through 2026-12-31.
 

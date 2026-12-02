@@ -533,7 +533,7 @@ func (producer *Producer[R]) start(ctx context.Context) error {
 			if producer.shutdown != nil {
 				producer.stopping = true
 			}
-			close(attempt.done)
+			close(attempt.done) //nolint:nilaway // startup is fixed at construction, so the same check above created attempt.
 			producer.mu.Unlock()
 			startupErr := &StartupError{Validation: callbackErr}
 			if producer.shutdown != nil {
@@ -854,7 +854,7 @@ func (worker *LifecycleWorker[R]) start(ctx context.Context) error {
 			worker.mu.Lock()
 			worker.stopping = true
 			worker.startupAttempt = nil
-			close(attempt.done)
+			close(attempt.done) //nolint:nilaway // startup is fixed at construction, so the same check above created attempt.
 			worker.mu.Unlock()
 
 			return &StartupError{
@@ -1059,7 +1059,7 @@ func (worker *Worker) Component() service.Component {
 			return invokeCallback(CallbackAdmission, worker.queue.CloseAdmission)
 		},
 		Start: func(context.Context) error {
-			return invokeCallback(CallbackStartup, func() error {
+			return invokeCallback(CallbackStartup, func() error { //nolint:contextcheck // queue.Start launches long-lived workers that must not inherit the component start ctx.
 				worker.queue.Start()
 
 				return nil

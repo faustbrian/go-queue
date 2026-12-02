@@ -157,6 +157,8 @@ func (client *FleetClient) Execute(
 		return client.executeWorker(ctx, remotes, command)
 	case management.TargetQueue, management.TargetWorkerGroup:
 		return client.executeFleet(ctx, remotes, command)
+	case management.TargetFailure, management.TargetDeadLetter:
+		// Other values need no handling here.
 	}
 
 	return remotes[0].client.Execute(ctx, command)

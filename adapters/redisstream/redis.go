@@ -596,6 +596,8 @@ func redisTerminalFailure(handlerErr error, attempts, maximumAttempts int64) boo
 		return true
 	case management.ClassificationRetryable:
 		return attempts >= maximumAttempts
+	case management.ClassificationCanceled, management.ClassificationInfrastructure:
+		fallthrough
 	default:
 		return false
 	}

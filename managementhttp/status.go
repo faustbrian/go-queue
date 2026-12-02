@@ -268,7 +268,7 @@ func (c *Client) listStatus(
 	response, err := c.httpClient.Do(httpRequest)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return ctx.Err() //nolint:nilaway // http.NewRequestWithContext above returned an error for a nil ctx.
 		}
 
 		return ErrRemoteFailure
@@ -509,6 +509,11 @@ func nilInterface(value any) bool {
 		return true
 	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
 		return reflected.IsNil()
+	case reflect.Bool, reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint,
+		reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr, reflect.Float32,
+		reflect.Float64, reflect.Complex64, reflect.Complex128, reflect.Array, reflect.String, reflect.Struct,
+		reflect.UnsafePointer:
+		fallthrough
 	default:
 		return false
 	}

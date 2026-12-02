@@ -430,6 +430,8 @@ func terminalFailure(
 		_, configured := canceledCodes[resolution.Code]
 
 		return configured && attempts >= maximumAttempts
+	case management.ClassificationInfrastructure:
+		fallthrough
 	default:
 		return false
 	}

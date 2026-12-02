@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Make enum switches list every value for the golib lint floor;
+  behavior is unchanged.
+
 ## [2.0.0] - 2026-10-22
 
 ### Changed

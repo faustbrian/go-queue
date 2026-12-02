@@ -179,6 +179,8 @@ func (c Command) Validate() error {
 		if !c.Replay.IdempotencyPolicy.valid() {
 			return invalid("replay.idempotency_policy", "is unsupported")
 		}
+	case CommandPause, CommandResume, CommandDrain, CommandTerminate, CommandRetry, CommandDelete:
+		fallthrough
 	default:
 	}
 

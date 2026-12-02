@@ -298,7 +298,7 @@ func TestNativeControllerReplaysOnlyToConfiguredDestinations(t *testing.T) {
 	assert.Equal(t, management.CommandRejected, result.Status)
 	assert.Equal(t, "replay_duplicate", result.FailureCode)
 
-	for outcome, expected := range map[nativeReplayOutcome]management.CommandResultStatus{
+	for outcome, expected := range map[nativeReplayOutcome]management.CommandResultStatus{ //nolint:exhaustive // the map lists only the outcomes whose result this test checks.
 		nativeReplayNotFound:              management.CommandRejected,
 		nativeReplayMalformed:             management.CommandFailed,
 		nativeReplayCapacity:              management.CommandRejected,

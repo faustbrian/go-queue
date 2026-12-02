@@ -109,7 +109,7 @@ func BenchmarkRedisRetry(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	target := uint64(b.N) //nolint:gosec // testing.B never supplies a negative N.
+	target := uint64(b.N)
 	for q.CompletedTasks() < target {
 		time.Sleep(time.Microsecond)
 	}

@@ -495,6 +495,8 @@ func adapterHeaderValue(headers []rabbitmqqueue.Header, key string) (any, bool) 
 			return header.String, true
 		case rabbitmqqueue.HeaderInt64:
 			return header.Int64, true
+		case rabbitmqqueue.HeaderBool, rabbitmqqueue.HeaderBytes:
+			fallthrough
 		default:
 			return nil, true
 		}

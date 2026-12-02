@@ -779,7 +779,7 @@ func (q *Queue) drainContext(ctx context.Context) error {
 	ring, inMemory := q.worker.(*Ring)
 	if inMemory &&
 		atomic.LoadInt32(&q.started) == 0 {
-		q.Start()
+		q.Start() //nolint:contextcheck // Start launches the queue's own long-lived workers, which must not inherit the drain ctx.
 	}
 	_ = q.CloseAdmission()
 	q.admissionMu.Lock()

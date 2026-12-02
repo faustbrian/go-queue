@@ -60,7 +60,7 @@ func (w *Worker) Execute(
 	if existing {
 		select {
 		case <-entry.done:
-			return entry.result, nil
+			return entry.result, nil //nolint:nilaway // existing is true only when the helper returned a stored, non-nil entry.
 		case <-ctx.Done():
 			return management.CommandResult{}, ctx.Err()
 		}
@@ -135,9 +135,10 @@ func (w *Worker) executeRedisCommand(
 		return w.purgeRedisRecords(commandContext, command)
 	case management.CommandReplay:
 		return w.replayRedisRecord(commandContext, command)
-	default:
-		return w.redisControlResult(command, management.CommandUnsupported, "unsupported_action")
+	case management.CommandPause, management.CommandResume, management.CommandDrain,
+		management.CommandTerminate:
 	}
+	return w.redisControlResult(command, management.CommandUnsupported, "unsupported_action")
 }
 
 func (w *Worker) replayRedisRecord(

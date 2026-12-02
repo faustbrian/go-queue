@@ -201,7 +201,7 @@ func (p WorkerStatusPage) Validate() error {
 			_ = errors.As(err, &validationError)
 
 			return invalid(
-				fmt.Sprintf("items[%d].%s", index, validationError.Field),
+				fmt.Sprintf("items[%d].%s", index, validationError.Field), //nolint:nilaway // the item Validate methods return only *ValidationError values, so errors.As set validationError.
 				validationError.Problem,
 			)
 		}
@@ -232,7 +232,7 @@ func (p QueueStatusPage) Validate() error {
 			_ = errors.As(err, &validationError)
 
 			return invalid(
-				fmt.Sprintf("items[%d].%s", index, validationError.Field),
+				fmt.Sprintf("items[%d].%s", index, validationError.Field), //nolint:nilaway // the item Validate methods return only *ValidationError values, so errors.As set validationError.
 				validationError.Problem,
 			)
 		}

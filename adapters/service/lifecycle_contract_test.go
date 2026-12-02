@@ -214,11 +214,11 @@ func TestLifecycleWorkerPlanSupervisesRunReadinessAndDrain(t *testing.T) {
 		},
 		Readiness: func(context.Context, *lifecycleResource) error { return nil },
 		Run: func(
-			_ context.Context,
+			runCtx context.Context,
 			_ *lifecycleResource,
 			handler Handler,
 		) error {
-			if err := handler(context.Background(), plainTask("work")); err != nil {
+			if err := handler(context.WithoutCancel(runCtx), plainTask("work")); err != nil {
 				return err
 			}
 			close(runEntered)
@@ -303,11 +303,11 @@ func TestLifecycleWorkerDrainWaitsForEveryAdmittedHandler(t *testing.T) {
 
 			return nil
 		},
-		Run: func(_ context.Context, _ int, handler Handler) error {
+		Run: func(runCtx context.Context, _ int, handler Handler) error {
 			admittedHandler = handler
 			for _, payload := range []string{"first", "second"} {
 				go func() {
-					_ = handler(context.Background(), plainTask(payload))
+					_ = handler(context.WithoutCancel(runCtx), plainTask(payload))
 					if payload == "second" {
 						close(allHandlersDone)
 					}

@@ -104,6 +104,9 @@ func TestRingZeroCapacityIsUnlimitedAndDoesNotPanic(t *testing.T) {
 		}()
 		ring = NewRing(WithQueueSize(0))
 	}()
+	if ring == nil {
+		t.Fatal("NewRing(WithQueueSize(0)) = nil")
+	}
 	for index := 0; index < 3; index++ {
 		if err := ring.Queue(&job.Message{}); err != nil {
 			t.Fatalf("Queue(%d) error = %v", index, err)

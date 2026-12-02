@@ -70,7 +70,7 @@ func TestCommandHandlerRejectsEachUnsafeBoundaryImmediately(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewHandler() error = %v", err)
 			}
-			request := httptest.NewRequest(http.MethodPost, "/v1/commands", strings.NewReader(tt.body))
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/v1/commands", strings.NewReader(tt.body))
 			request.Header.Set("Authorization", "Bearer transport-secret")
 			request.Header.Set("Content-Type", tt.contentType)
 			if tt.contentLength != 0 {
@@ -188,7 +188,7 @@ func TestHandlerRejectsUnauthorizedAndUnsafeCommands(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewHandler() error = %v", err)
 			}
-			request := httptest.NewRequest(tt.method, "/v1/commands", strings.NewReader(tt.body))
+			request := httptest.NewRequestWithContext(context.Background(), tt.method, "/v1/commands", strings.NewReader(tt.body))
 			if tt.token != "" {
 				request.Header.Set("Authorization", "Bearer "+tt.token)
 			}
@@ -214,7 +214,7 @@ func TestHandlerBoundsChunkedCommandBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewHandler() error = %v", err)
 	}
-	request := httptest.NewRequest(
+	request := httptest.NewRequestWithContext(context.Background(),
 		http.MethodPost, "/v1/commands",
 		strings.NewReader(strings.Repeat(" ", int(maxCommandRequestBytes+1))+`{}`),
 	)

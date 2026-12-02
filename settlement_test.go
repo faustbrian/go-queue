@@ -93,7 +93,7 @@ func TestAcknowledgementFailureFailsDeliveryAndEmitsEvent(t *testing.T) {
 	assert.Equal(t, "acknowledgement_failed", observed.FailureCode)
 	var classified *management.Failure
 	require.ErrorAs(t, observed.Err, &classified)
-	assert.Equal(t, "acknowledgement_failed", classified.Code)
+	assert.Equal(t, "acknowledgement_failed", classified.Code) //nolint:nilaway // require.ErrorAs above stopped the test unless it set classified.
 	assert.NotContains(t, observed.Err.Error(), "operator-secret")
 }
 
@@ -144,7 +144,7 @@ func TestPanickingHandlerUsesPermanentSafeFailure(t *testing.T) {
 	assert.Equal(t, management.ClassificationPermanent, management.ClassifyFailure(settled))
 	var classified *management.Failure
 	require.ErrorAs(t, settled, &classified)
-	assert.Equal(t, "handler_panic", classified.Code)
+	assert.Equal(t, "handler_panic", classified.Code) //nolint:nilaway // require.ErrorAs above stopped the test unless it set classified.
 	assert.NotContains(t, settled.Error(), sensitivePanic)
 	for _, event := range observer.snapshot() {
 		if event.Err != nil {
@@ -177,7 +177,7 @@ func TestHandlerFailureUsesRetryableSafeFailure(t *testing.T) {
 	assert.Equal(t, management.ClassificationRetryable, management.ClassifyFailure(settled))
 	var classified *management.Failure
 	require.ErrorAs(t, settled, &classified)
-	assert.Equal(t, "handler_failed", classified.Code)
+	assert.Equal(t, "handler_failed", classified.Code) //nolint:nilaway // require.ErrorAs above stopped the test unless it set classified.
 	assert.NotContains(t, settled.Error(), sensitiveFailure)
 	assert.NotContains(t, logger.output.String(), sensitiveFailure)
 	for _, event := range observer.snapshot() {

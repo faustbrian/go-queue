@@ -49,10 +49,10 @@ func BenchmarkNewRing(b *testing.B) {
 
 func BenchmarkQueueTask(b *testing.B) {
 	w := NewRing(WithQueueSize(b.N))
-	q, _ := NewQueue(
+	q := succeeded[*Queue](b)(NewQueue(
 		WithWorker(w),
 		WithLogger(emptyLogger{}),
-	)
+	))
 	b.ReportAllocs()
 	b.ResetTimer()
 
@@ -69,10 +69,10 @@ func BenchmarkQueueTask(b *testing.B) {
 
 func BenchmarkQueue(b *testing.B) {
 	w := NewRing(WithQueueSize(b.N))
-	q, _ := NewQueue(
+	q := succeeded[*Queue](b)(NewQueue(
 		WithWorker(w),
 		WithLogger(emptyLogger{}),
-	)
+	))
 	b.ReportAllocs()
 	b.ResetTimer()
 
@@ -100,10 +100,10 @@ func BenchmarkQueue(b *testing.B) {
 // 		}),
 // 	)
 
-// 	q, _ := NewQueue(
+// 	q := succeeded[*Queue](b)(NewQueue(
 // 		WithWorker(w),
 // 		WithLogger(emptyLogger{}),
-// 	)
+// 	))
 
 // 	for n := 0; n < b.N; n++ {
 // 		_ = q.run(task)
@@ -125,10 +125,10 @@ func BenchmarkRingWithTask(b *testing.B) {
 		}),
 	)
 
-	q, _ := NewQueue(
+	q := succeeded[*Queue](b)(NewQueue(
 		WithWorker(w),
 		WithLogger(emptyLogger{}),
-	)
+	))
 
 	for n := 0; n < b.N; n++ {
 		_ = q.run(&task)
@@ -160,4 +160,16 @@ func BenchmarkSettlement(b *testing.B) {
 			}
 		}
 	})
+}
+
+// succeeded fails the test when a constructor returns an error.
+func succeeded[T any](t testing.TB) func(T, error) T {
+	t.Helper()
+	return func(value T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("unexpected error = %v", err)
+		}
+		return value
+	}
 }

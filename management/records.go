@@ -188,7 +188,7 @@ func (r JobRecord) Validate() error {
 		var validationError *ValidationError
 		_ = errors.As(err, &validationError)
 
-		return invalid("diagnostics."+validationError.Field, validationError.Problem)
+		return invalid("diagnostics."+validationError.Field, validationError.Problem) //nolint:nilaway // Payload.validate returns only *ValidationError values, so errors.As set validationError.
 	}
 	if len(r.Tags) > MaxRecordTags {
 		return invalid("tags", "exceeds the tag limit")
@@ -415,7 +415,7 @@ func (p RecordPage) Validate() error {
 			_ = errors.As(err, &validationError)
 
 			return invalid(
-				fmt.Sprintf("items[%d].%s", index, validationError.Field),
+				fmt.Sprintf("items[%d].%s", index, validationError.Field), //nolint:nilaway // the item Validate methods return only *ValidationError values, so errors.As set validationError.
 				validationError.Problem,
 			)
 		}

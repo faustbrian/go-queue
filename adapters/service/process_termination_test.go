@@ -143,7 +143,7 @@ func TestQueueServiceProcessHelper(t *testing.T) {
 
 func killProcessAtPhase(t *testing.T, statePath, mode, phase string) {
 	t.Helper()
-	command := exec.Command(os.Args[0], "-test.run=^TestQueueServiceProcessHelper$")
+	command := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestQueueServiceProcessHelper$")
 	command.Env = append(os.Environ(),
 		processHelperEnvironment+"="+mode,
 		"QUEUE_SERVICE_PROCESS_STATE="+statePath,
@@ -198,7 +198,7 @@ func runRecoveryProcesses(t *testing.T, statePath string, count int) {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			command := exec.Command(os.Args[0], "-test.run=^TestQueueServiceProcessHelper$")
+			command := exec.CommandContext(context.Background(), os.Args[0], "-test.run=^TestQueueServiceProcessHelper$")
 			command.Env = append(os.Environ(),
 				processHelperEnvironment+"=recover",
 				"QUEUE_SERVICE_PROCESS_STATE="+statePath,

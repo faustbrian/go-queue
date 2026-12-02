@@ -262,7 +262,7 @@ func TestNSQDeadLetterBoundariesRejectMalformedRecords(t *testing.T) {
 
 	var invalid map[string]any
 	require.NoError(t, json.Unmarshal(valid, &invalid))
-	invalid["backend"] = "other"
+	invalid["backend"] = "other" //nolint:nilaway // require.NoError above confirmed json.Unmarshal filled invalid.
 	encoded, err := json.Marshal(invalid)
 	require.NoError(t, err)
 	_, err = decodeNSQDeadLetter(encoded)

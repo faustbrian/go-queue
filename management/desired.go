@@ -183,6 +183,8 @@ func desiredTarget(target Target) bool {
 	switch target.Kind {
 	case TargetQueue, TargetWorker, TargetWorkerGroup:
 		return true
+	case TargetFailure, TargetDeadLetter:
+		fallthrough
 	default:
 		return false
 	}

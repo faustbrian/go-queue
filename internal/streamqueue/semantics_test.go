@@ -293,6 +293,6 @@ func assertRequestField(t *testing.T, err error, command, field string) {
 
 	var requestErr *RequestError
 	require.ErrorAs(t, err, &requestErr)
-	assert.Equal(t, command, requestErr.Command)
+	assert.Equal(t, command, requestErr.Command) //nolint:nilaway // require.ErrorAs above stopped the test unless it set requestErr.
 	assert.Equal(t, field, requestErr.Field)
 }

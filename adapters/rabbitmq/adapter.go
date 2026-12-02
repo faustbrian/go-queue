@@ -372,6 +372,8 @@ func adapterPublishError(result rabbitmqqueue.PublishResult, err error) error {
 		return rabbitmqqueue.ErrPublishRejected
 	case rabbitmqqueue.PublishAmbiguous:
 		return rabbitmqqueue.ErrPublishAmbiguous
+	case rabbitmqqueue.PublishNotSent:
+		fallthrough
 	default:
 		return rabbitmqqueue.ErrProducerUnavailable
 	}

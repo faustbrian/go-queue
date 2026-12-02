@@ -134,7 +134,7 @@ func TestHandlerRejectsUnauthorizedAndUnsafeStatusRequests(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewHandler() error = %v", err)
 			}
-			request := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, tt.target, nil)
 			if tt.token != "" {
 				request.Header.Set("Authorization", "Bearer "+tt.token)
 			}
@@ -161,7 +161,7 @@ func TestHandlerRejectsAmbiguousAuthorizationForms(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewHandler() error = %v", err)
 		}
-		request := httptest.NewRequest(http.MethodGet, "/v1/status/workers?limit=1", nil)
+		request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/v1/status/workers?limit=1", nil)
 		request.Header.Set("Authorization", authorization)
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
@@ -183,7 +183,7 @@ func TestHandlerUsesStableStatusWireNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewHandler() error = %v", err)
 	}
-	request := httptest.NewRequest(http.MethodGet, "/v1/status/queues?limit=1", nil)
+	request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/v1/status/queues?limit=1", nil)
 	request.Header.Set("Authorization", "Bearer transport-secret")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
@@ -335,7 +335,7 @@ func TestHandlerRejectsEveryMalformedStatusQueryShape(t *testing.T) {
 		"/v1/status/queues?limit=1&cursor=",
 		"/v1/status/queues?limit=1&limit=2",
 	} {
-		request := httptest.NewRequest(http.MethodGet, target, nil)
+		request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 		request.Header.Set("Authorization", "Bearer transport-secret")
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)

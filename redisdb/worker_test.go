@@ -253,7 +253,7 @@ func TestWorkerConstructorReturnsModeConnectionErrors(t *testing.T) {
 	})
 
 	t.Run("sentinel protocol failure", func(t *testing.T) {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 		require.NoError(t, err)
 		done := make(chan struct{})
 		go func() {
@@ -353,7 +353,7 @@ func TestProbeRedisSentinels(t *testing.T) {
 
 func startSentinelStub(t *testing.T) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	done := make(chan struct{})
 	go func() {
@@ -391,7 +391,7 @@ func startSentinelStub(t *testing.T) string {
 
 func startFailingSentinelStub(t *testing.T) (string, *atomic.Int64) {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	commands := &atomic.Int64{}
 	done := make(chan struct{})

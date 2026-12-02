@@ -26,7 +26,7 @@ func FuzzHandlerCommandBody(f *testing.F) {
 		if len(body) > int(maxCommandRequestBytes)+1 {
 			return
 		}
-		request := httptest.NewRequest(
+		request := httptest.NewRequestWithContext(context.Background(),
 			http.MethodPost, "/v1/commands", strings.NewReader(string(body)),
 		)
 		request.Header.Set("Authorization", "Bearer transport-secret")

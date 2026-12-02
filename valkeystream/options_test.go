@@ -282,6 +282,6 @@ func TestOptionsIdentifyNonPositiveRequestTimeout(t *testing.T) {
 		)
 		var configurationError *ConfigurationError
 		require.ErrorAs(t, err, &configurationError)
-		assert.Equal(t, "request timeout", configurationError.Field)
+		assert.Equal(t, "request timeout", configurationError.Field) //nolint:nilaway // require.ErrorAs above stopped the test unless it set configurationError.
 	}
 }

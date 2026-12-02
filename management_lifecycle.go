@@ -41,6 +41,9 @@ func (q *Queue) Execute(
 			q.schedule()
 		case management.CommandTerminate:
 			q.Shutdown()
+		case management.CommandPause, management.CommandDrain, management.CommandRetry,
+			management.CommandBulkRetry, management.CommandDelete, management.CommandPurge, management.CommandReplay:
+			fallthrough
 		default:
 		}
 	}
@@ -56,6 +59,9 @@ func nativeMutationAction(action management.CommandAction) bool {
 		management.CommandPurge,
 		management.CommandReplay:
 		return true
+	case management.CommandPause, management.CommandResume, management.CommandDrain,
+		management.CommandTerminate:
+		fallthrough
 	default:
 		return false
 	}
@@ -80,6 +86,8 @@ func (q *Queue) ApplyDesiredState(
 		switch snapshot.State {
 		case management.WorkerRunning:
 			q.schedule()
+		case management.WorkerPaused, management.WorkerDraining, management.WorkerStopped:
+			fallthrough
 		default:
 		}
 	}

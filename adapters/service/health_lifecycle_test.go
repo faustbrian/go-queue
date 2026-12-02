@@ -169,7 +169,7 @@ func assertProbeStatus(t *testing.T, handler http.Handler, wanted int) {
 
 func probeStatus(handler http.Handler) int {
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	handler.ServeHTTP(response, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
 
 	return response.Code
 }

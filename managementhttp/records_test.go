@@ -216,7 +216,7 @@ func TestRecordTransportRejectsUnsafeRequestsAndOutput(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewHandler() error = %v", err)
 			}
-			request := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			request := httptest.NewRequestWithContext(context.Background(), http.MethodGet, tt.target, nil)
 			if tt.token != "" {
 				request.Header.Set("Authorization", "Bearer "+tt.token)
 			}
