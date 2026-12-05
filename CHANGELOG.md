@@ -10,6 +10,12 @@ versioning and Keep a Changelog structure.
 - Release `adapters/rabbitmq/v2.0.0` and `adapters/service/v2.0.0` on root v2.
   The latest v1 release now receives security fixes through 2026-12-31.
 
+### Fixed
+
+- The default logger's `Fatal` and `Fatalf` now log an owned copy of the
+  stack trace, so a concurrent call can no longer overwrite it through the
+  shared buffer pool.
+
 ## 2.0.0 - 2026-10-22
 
 ### Changed
