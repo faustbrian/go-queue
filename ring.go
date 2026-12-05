@@ -31,7 +31,7 @@ func (*Ring) QueueName() string { return "" }
 //   - count distinguishes empty and full when head == tail
 //   - Both pointers wrap around using modulo arithmetic
 type Ring struct {
-	sync.Mutex
+	mu        sync.Mutex                                    // Protects the buffer; unexported so callers cannot take the lock
 	taskQueue []core.TaskMessage                            // Circular buffer storing queued tasks
 	runFunc   func(context.Context, core.TaskMessage) error // Function to execute when processing tasks
 	capacity  int                                           // Maximum queue size (0 = unlimited, grows dynamically)
@@ -73,11 +73,11 @@ func (s *Ring) stopIntake() bool {
 	if !atomic.CompareAndSwapInt32(&s.stopFlag, 0, 1) {
 		return false
 	}
-	s.Lock()
+	s.mu.Lock()
 	if s.count == 0 {
 		s.signalExit()
 	}
-	s.Unlock()
+	s.mu.Unlock()
 
 	return true
 }
@@ -88,8 +88,8 @@ func (s *Ring) stopIntake() bool {
 //
 // Thread-safety: This method is safe for concurrent calls.
 func (s *Ring) Queue(task core.TaskMessage) error {
-	s.Lock()
-	defer s.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	// Reject new tasks if shutdown has been initiated
 	if atomic.LoadInt32(&s.stopFlag) == 1 {
@@ -124,8 +124,8 @@ func (s *Ring) Queue(task core.TaskMessage) error {
 //
 // Thread-safety: This method is safe for concurrent calls.
 func (s *Ring) Request() (core.TaskMessage, error) {
-	s.Lock()
-	defer s.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	// If shutting down and queue is empty, signal exit and return closed error
 	if atomic.LoadInt32(&s.stopFlag) == 1 && s.count == 0 {
