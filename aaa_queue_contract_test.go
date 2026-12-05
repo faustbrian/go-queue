@@ -24,7 +24,7 @@ func boundedReleaseContext(t *testing.T) context.Context {
 }
 
 func TestWithWorkerCountPreservesPositiveCount(t *testing.T) {
-	requested := defaultWorkerCount + 1
+	requested := defaultWorkerCount() + 1
 	if actual := NewOptions(WithWorkerCount(requested)).workerCount; actual != requested {
 		t.Fatalf("worker count = %d, want %d", actual, requested)
 	}
