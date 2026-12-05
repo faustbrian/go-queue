@@ -34,7 +34,13 @@ type (
 	// Queue represents a message queue with worker management, job scheduling,
 	// retry logic, and graceful shutdown capabilities.
 	Queue struct {
-		sync.Mutex                   // Mutex to protect concurrent access to queue state
+		// Deprecated: The embedded Mutex no longer guards queue state, so
+		// locking it has no effect on the queue. It stays only for
+		// compatibility and is removed in v3. Remove calls to Lock, Unlock
+		// and TryLock; no replacement is needed because the queue
+		// synchronizes its own state.
+		sync.Mutex
+		mu             sync.Mutex    // Protects queue state; unexported so callers cannot take the lock
 		metric         Metric        // Metrics collector for tracking queue and worker stats
 		logger         Logger        // Logger for queue events and errors
 		workerCount    int64         // Number of worker goroutines to process jobs
@@ -112,9 +118,9 @@ func (q *Queue) Start() {
 	if atomic.LoadInt32(&q.stopFlag) == 1 {
 		return
 	}
-	q.Lock()
+	q.mu.Lock()
 	count := q.workerCount
-	q.Unlock()
+	q.mu.Unlock()
 	if count == 0 {
 		return
 	}
@@ -607,17 +613,17 @@ func (q *Queue) safeLogError(args ...any) {
 // work. It does not stop existing handlers. Unlike WithWorkerCount, zero/negative
 // values are stored as-is and prevent new work from being scheduled.
 func (q *Queue) UpdateWorkerCount(num int64) {
-	q.Lock()
+	q.mu.Lock()
 	q.workerCount = num
-	q.Unlock()
+	q.mu.Unlock()
 	q.schedule()
 }
 
 // schedule checks if more workers can be started based on the current busy count.
 // If so, it signals readiness to start a new worker.
 func (q *Queue) schedule() {
-	q.Lock()
-	defer q.Unlock()
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	if atomic.LoadInt32(&q.drainFlag) == 1 {
 		if _, inMemory := q.worker.(*Ring); !inMemory {
 			return
@@ -644,8 +650,8 @@ func (q *Queue) schedule() {
 }
 
 func (q *Queue) hasWorkerCapacity() bool {
-	q.Lock()
-	defer q.Unlock()
+	q.mu.Lock()
+	defer q.mu.Unlock()
 
 	return q.BusyWorkers() < q.workerCount
 }

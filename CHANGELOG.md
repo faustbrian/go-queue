@@ -12,6 +12,11 @@ versioning and Keep a Changelog structure.
 
 ### Fixed
 
+- `Queue` and `Ring` no longer guard their own state with the `sync.Mutex`
+  they embed, so a caller that locks it through the promoted `Lock`,
+  `TryLock` or `Mutex` field can no longer block or deadlock the queue's
+  scheduling, worker count or ring buffer. They use an unexported mutex
+  instead.
 - The default worker count is now `runtime.GOMAXPROCS(0)`, read when the
   options are built, instead of `runtime.NumCPU()`. It follows a container's
   CPU limit, so a pod limited to two CPUs on a large node no longer starts a
@@ -19,6 +24,13 @@ versioning and Keep a Changelog structure.
 - The default logger's `Fatal` and `Fatalf` now log an owned copy of the
   stack trace, so a concurrent call can no longer overwrite it through the
   shared buffer pool.
+
+### Deprecated
+
+- The embedded `sync.Mutex` of `Queue` and `Ring`, with its promoted `Lock`,
+  `Unlock` and `TryLock` methods. It no longer guards anything and is removed
+  in v3. Remove calls to `Lock`, `Unlock` and `TryLock`; no replacement is
+  needed because the queue synchronizes its own state.
 
 ## 2.0.0 - 2026-10-22
 
