@@ -33,7 +33,8 @@ func (*Ring) QueueName() string { return "" }
 type Ring struct {
 	// Deprecated: The embedded Mutex no longer guards the ring buffer, so
 	// locking it has no effect on the ring. It stays only for compatibility
-	// and is removed in v3.
+	// and is removed in v3. Remove calls to Lock, Unlock and TryLock; no
+	// replacement is needed because the ring synchronizes its own state.
 	sync.Mutex
 	mu        sync.Mutex                                    // Protects the buffer; unexported so callers cannot take the lock
 	taskQueue []core.TaskMessage                            // Circular buffer storing queued tasks

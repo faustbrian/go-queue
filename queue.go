@@ -36,7 +36,9 @@ type (
 	Queue struct {
 		// Deprecated: The embedded Mutex no longer guards queue state, so
 		// locking it has no effect on the queue. It stays only for
-		// compatibility and is removed in v3.
+		// compatibility and is removed in v3. Remove calls to Lock, Unlock
+		// and TryLock; no replacement is needed because the queue
+		// synchronizes its own state.
 		sync.Mutex
 		mu             sync.Mutex    // Protects queue state; unexported so callers cannot take the lock
 		metric         Metric        // Metrics collector for tracking queue and worker stats

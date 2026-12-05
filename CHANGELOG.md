@@ -22,7 +22,8 @@ versioning and Keep a Changelog structure.
 
 - The embedded `sync.Mutex` of `Queue` and `Ring`, with its promoted `Lock`,
   `Unlock` and `TryLock` methods. It no longer guards anything and is removed
-  in v3.
+  in v3. Remove calls to `Lock`, `Unlock` and `TryLock`; no replacement is
+  needed because the queue synchronizes its own state.
 
 ## 2.0.0 - 2026-10-22
 
