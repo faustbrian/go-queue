@@ -10,6 +10,13 @@ versioning and Keep a Changelog structure.
 - Release `adapters/rabbitmq/v2.0.0` and `adapters/service/v2.0.0` on root v2.
   The latest v1 release now receives security fixes through 2026-12-31.
 
+### Fixed
+
+- The default worker count is now `runtime.GOMAXPROCS(0)`, read when the
+  options are built, instead of `runtime.NumCPU()`. It follows a container's
+  CPU limit, so a pod limited to two CPUs on a large node no longer starts a
+  worker for every CPU on the node.
+
 ## 2.0.0 - 2026-10-22
 
 ### Changed

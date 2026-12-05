@@ -10,11 +10,17 @@ import (
 )
 
 var (
-	defaultCapacity    = 10_000
-	defaultWorkerCount = int64(runtime.NumCPU())
-	defaultNewLogger   = NewLogger()
-	defaultFn          = func(context.Context, core.TaskMessage) error { return nil }
+	defaultCapacity  = 10_000
+	defaultNewLogger = NewLogger()
+	defaultFn        = func(context.Context, core.TaskMessage) error { return nil }
 )
+
+// defaultWorkerCount returns the worker count used when none is configured:
+// runtime.GOMAXPROCS(0), read when the options are built. Unlike
+// runtime.NumCPU, it follows a container's CPU limit.
+func defaultWorkerCount() int64 {
+	return int64(runtime.GOMAXPROCS(0))
+}
 
 // Option is a functional option for configuring a Queue.
 // It follows the functional options pattern for flexible and extensible configuration.
@@ -35,7 +41,7 @@ func (f OptionFunc) apply(option *Options) {
 }
 
 // WithWorkerCount sets the number of concurrent worker goroutines that will process jobs.
-// If num is less than or equal to 0, it defaults to runtime.NumCPU().
+// If num is less than or equal to 0, it defaults to runtime.GOMAXPROCS(0).
 // More workers allow higher concurrency but consume more system resources.
 //
 // Example:
@@ -44,7 +50,7 @@ func (f OptionFunc) apply(option *Options) {
 func WithWorkerCount(num int64) Option {
 	return OptionFunc(func(q *Options) {
 		if num <= 0 {
-			num = defaultWorkerCount
+			num = defaultWorkerCount()
 		}
 		q.workerCount = num
 	})
@@ -192,7 +198,7 @@ type Options struct {
 
 // NewOptions creates an Options struct with default values and applies any provided options.
 // Default values:
-//   - workerCount: runtime.NumCPU()
+//   - workerCount: runtime.GOMAXPROCS(0)
 //   - queueSize: 10,000 pending Ring jobs (zero explicitly disables the bound)
 //   - logger: stderr logger with timestamps
 //   - worker: nil (must be provided via WithWorker or use NewPool which sets Ring)
@@ -201,7 +207,7 @@ type Options struct {
 //   - retryInterval: 1 second
 func NewOptions(opts ...Option) *Options {
 	o := &Options{
-		workerCount:   defaultWorkerCount,
+		workerCount:   defaultWorkerCount(),
 		queueSize:     defaultCapacity,
 		logger:        defaultNewLogger,
 		worker:        nil,
