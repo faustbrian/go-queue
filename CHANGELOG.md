@@ -10,16 +10,19 @@ versioning and Keep a Changelog structure.
 - Release `adapters/rabbitmq/v2.0.0` and `adapters/service/v2.0.0` on root v2.
   The latest v1 release now receives security fixes through 2026-12-31.
 
-### Removed
+### Fixed
 
-- `Queue` and `Ring` no longer embed `sync.Mutex`, so they no longer have the
-  promoted `Lock`, `Unlock` and `TryLock` methods or a `Mutex` field. A caller
-  that took that lock blocked the queue's own workers and could deadlock the
-  queue; the lock is now an unexported field. No known consumer calls these
-  methods. Code that did must remove the calls; the queue synchronizes its own
-  state. Because the methods could only cause a deadlock, they are removed
-  without a deprecation period as a correctness exception under
-  `DEPRECATION.md`, rather than waiting for a new major version.
+- `Queue` and `Ring` no longer guard their own state with the `sync.Mutex`
+  they embed, so a caller that locks it through the promoted `Lock`,
+  `TryLock` or `Mutex` field can no longer block or deadlock the queue's
+  scheduling, worker count or ring buffer. They use an unexported mutex
+  instead.
+
+### Deprecated
+
+- The embedded `sync.Mutex` of `Queue` and `Ring`, with its promoted `Lock`,
+  `Unlock` and `TryLock` methods. It no longer guards anything and is removed
+  in v3.
 
 ## 2.0.0 - 2026-10-22
 

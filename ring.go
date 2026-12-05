@@ -31,6 +31,10 @@ func (*Ring) QueueName() string { return "" }
 //   - count distinguishes empty and full when head == tail
 //   - Both pointers wrap around using modulo arithmetic
 type Ring struct {
+	// Deprecated: The embedded Mutex no longer guards the ring buffer, so
+	// locking it has no effect on the ring. It stays only for compatibility
+	// and is removed in v3.
+	sync.Mutex
 	mu        sync.Mutex                                    // Protects the buffer; unexported so callers cannot take the lock
 	taskQueue []core.TaskMessage                            // Circular buffer storing queued tasks
 	runFunc   func(context.Context, core.TaskMessage) error // Function to execute when processing tasks

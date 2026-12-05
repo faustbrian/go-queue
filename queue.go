@@ -34,6 +34,10 @@ type (
 	// Queue represents a message queue with worker management, job scheduling,
 	// retry logic, and graceful shutdown capabilities.
 	Queue struct {
+		// Deprecated: The embedded Mutex no longer guards queue state, so
+		// locking it has no effect on the queue. It stays only for
+		// compatibility and is removed in v3.
+		sync.Mutex
 		mu             sync.Mutex    // Protects queue state; unexported so callers cannot take the lock
 		metric         Metric        // Metrics collector for tracking queue and worker stats
 		logger         Logger        // Logger for queue events and errors
