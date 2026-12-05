@@ -16,6 +16,9 @@ versioning and Keep a Changelog structure.
   options are built, instead of `runtime.NumCPU()`. It follows a container's
   CPU limit, so a pod limited to two CPUs on a large node no longer starts a
   worker for every CPU on the node.
+- The default logger's `Fatal` and `Fatalf` now log an owned copy of the
+  stack trace, so a concurrent call can no longer overwrite it through the
+  shared buffer pool.
 
 ## 2.0.0 - 2026-10-22
 
