@@ -310,3 +310,18 @@ func TestStackReadsEachConsecutiveSourceFileOnce(t *testing.T) {
 func captureRecoveryStack() []byte {
 	return stack(1)
 }
+
+// TestStackReturnsAnOwnedCopy reuses the pooled buffer after stack returns,
+// as a concurrent caller would, and checks that the returned trace does not
+// change.
+func TestStackReturnsAnOwnedCopy(t *testing.T) {
+	for range 100 {
+		trace := stack(0)
+		want := bytes.Clone(trace)
+		buf := bufferPool.Get().(*bytes.Buffer)
+		buf.Reset()
+		buf.WriteString(strings.Repeat("x", len(trace)))
+		bufferPool.Put(buf)
+		require.Equal(t, string(want), string(trace))
+	}
+}

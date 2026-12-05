@@ -30,9 +30,10 @@ var bufferPool = sync.Pool{
 	},
 }
 
-// stack captures trace and source lines in pooled storage. The returned bytes
-// alias a buffer already returned to the pool; they are not an owned snapshot.
-// Source lines may contain application data, so diagnostic disclosure is caller-owned.
+// stack captures trace and source lines in pooled storage and returns an owned
+// copy, because the buffer goes back to the pool and another caller may reuse
+// it. Source lines may contain application data, so diagnostic disclosure is
+// caller-owned.
 func stack(skip int) []byte {
 	buf := bufferPool.Get().(*bytes.Buffer)
 	defer bufferPool.Put(buf)
@@ -56,7 +57,7 @@ func stack(skip int) []byte {
 		}
 		fmt.Fprintf(buf, "\t%s: %s\n", function(pc), source(lines, line))
 	}
-	return buf.Bytes()
+	return bytes.Clone(buf.Bytes())
 }
 
 // source retrieves the n-th line from the provided slice of byte slices,
