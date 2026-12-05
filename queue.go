@@ -113,7 +113,7 @@ func NewQueue(opts ...Option) (*Queue, error) {
 
 // Start launches the intake scheduler once. Work goroutines are created as
 // capacity becomes available. It does nothing after shutdown or when the current
-// worker count is zero; constructor options normally select runtime.NumCPU.
+// worker count is zero; constructor options normally select runtime.GOMAXPROCS(0).
 func (q *Queue) Start() {
 	if atomic.LoadInt32(&q.stopFlag) == 1 {
 		return

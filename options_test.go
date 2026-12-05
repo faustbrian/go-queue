@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -79,8 +80,8 @@ func TestWithWorkerCountFallsBackForZeroAndNegativeCounts(t *testing.T) {
 	t.Parallel()
 
 	for _, count := range []int64{0, -1} {
-		if actual := NewOptions(WithWorkerCount(count)).workerCount; actual != defaultWorkerCount {
-			t.Errorf("worker count for %d = %d, want %d", count, actual, defaultWorkerCount)
+		if actual := NewOptions(WithWorkerCount(count)).workerCount; actual != defaultWorkerCount() {
+			t.Errorf("worker count for %d = %d, want %d", count, actual, defaultWorkerCount())
 		}
 	}
 }
@@ -109,3 +110,20 @@ func (*optionTestWorker) Request() (core.TaskMessage, error) {
 }
 func (*optionTestWorker) Run(context.Context, core.TaskMessage) error { return nil }
 func (*optionTestWorker) Shutdown() error                             { return nil }
+
+// TestDefaultWorkerCountFollowsGOMAXPROCS sets GOMAXPROCS above the CPU count,
+// as a container CPU limit sets it below, and expects the default to follow
+// it rather than runtime.NumCPU. It changes process state, so it is not
+// parallel.
+func TestDefaultWorkerCountFollowsGOMAXPROCS(t *testing.T) {
+	want := runtime.NumCPU() + 1
+	previous := runtime.GOMAXPROCS(want)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+
+	if actual := NewOptions().workerCount; actual != int64(want) {
+		t.Errorf("default worker count = %d, want GOMAXPROCS %d", actual, want)
+	}
+	if actual := NewOptions(WithWorkerCount(0)).workerCount; actual != int64(want) {
+		t.Errorf("worker count for 0 = %d, want GOMAXPROCS %d", actual, want)
+	}
+}
