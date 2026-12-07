@@ -1,7 +1,7 @@
 github.com/appleboy/com v1.2.2 h1:eLoAqD305sRVkudcQfsKOdqhIcd+PFCbXnLsGgO/K3E=
 github.com/appleboy/com v1.2.2/go.mod h1:RrVtZRIoYKWM2FD9TmURrytp0NUy/8OZq8SMXpQZQI8=
-github.com/faustbrian/go-queue/v2 v2.0.0 h1:39FH8kwtf9b/wQKUiUrJJpSp9Y/e8QVrNq99Y8btrDg=
-github.com/faustbrian/go-queue/v2 v2.0.0/go.mod h1:p/XYnQ8i6M0MGpA2NGA0JD4Oe9bkmIgPNV7Sye14NTY=
+github.com/faustbrian/go-queue/v2 v2.1.0 h1:sE2Y3Pd5gvjOEKjEEspoOPN4GAUCPnF55AiUt/txdQo=
+github.com/faustbrian/go-queue/v2 v2.1.0/go.mod h1:GNKDAmBcN357MJulN/2/ojbpy5hmRCwvR3x5jKYOvUY=
 github.com/faustbrian/go-rabbitmq-queues v1.1.2 h1:WG6Da2xx9M+8HE2iqrjCfNruZVJ22EUPL24dC6agxfE=
 github.com/faustbrian/go-rabbitmq-queues v1.1.2/go.mod h1:RdtjAwvq2DflvrIMZu2rzbsp/aFeajuhz3vjCM7QbNk=
 github.com/jpillora/backoff v1.1.0 h1:9LWA6DCcU2qxTLK7iOxvuIQvuIe/twLJHryAcA3JFAs=
