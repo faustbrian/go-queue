@@ -8,17 +8,12 @@
 // reflection, and keeps no global state: each Registry is explicit and every
 // Dispatch names its publisher.
 //
-// Define jobs once and share the definitions between producers and consumers:
-//
-//	var SendWelcome = typed.Define[WelcomeEmail]("send-welcome")
-//
-//	registry := typed.NewRegistry()
-//	err := typed.Register(registry, SendWelcome, func(ctx context.Context, email WelcomeEmail) error {
-//		return mailer.Send(ctx, email.Address)
-//	})
-//	worker := queue.NewRing(queue.WithFn(registry.Handle))
-//
-//	err = typed.Dispatch(ctx, q, SendWelcome, WelcomeEmail{Address: "a@example.com"})
+// Define jobs once, as package variables, and share the definitions between
+// producers and consumers: Define takes the payload type as its type argument
+// and the stable job name as its argument. Register a handler for the job on a
+// Registry, pass the registry's Handle method as the queue's run function, and
+// call Dispatch with the job and a payload. The Example_typedJobs example in
+// the root package and the cookbook show the complete flow.
 package typed
 
 import (
@@ -164,6 +159,7 @@ func malformed(cause error) error {
 // Publisher admits encoded jobs. queue.Queue and the Valkey Streams Publisher
 // implement it.
 type Publisher interface {
+	// Queue admits message for immediate delivery with the first option.
 	Queue(message core.QueuedMessage, opts ...job.AllowOption) error
 }
 
@@ -172,6 +168,8 @@ type Publisher interface {
 // worker cannot delay work; the Valkey Streams Publisher implements it too.
 type DelayedPublisher interface {
 	Publisher
+	// QueueAt admits message for delivery no earlier than at. ctx bounds the
+	// admission only.
 	QueueAt(ctx context.Context, message core.QueuedMessage, at time.Time, opts ...job.AllowOption) error
 }
 
