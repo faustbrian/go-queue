@@ -227,7 +227,8 @@ Define each job once with `typed.Define`, register its handler with
 encodes the payload as JSON, so the application writes no encoding code, and
 the compiler rejects a payload or handler of the wrong type. A delivery whose
 job has no handler, or whose payload does not decode, fails as malformed and
-is not retried.
+is not retried, so deploy consumers that register a new job before producers
+dispatch it.
 
 <!-- snippet: Example_typedJobs with welcomeEmail,sendWelcome -->
 ```go

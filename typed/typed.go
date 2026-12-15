@@ -133,6 +133,9 @@ func Register[T any](registry *Registry, j Job[T], handle func(context.Context, 
 // management.Failure with FailureCodeMalformedJob; an unregistered name
 // returns one with FailureCodeUnknownJob. Handler errors are returned
 // unchanged, so their own classification decides retries.
+//
+// An unknown job is dead-lettered on its first delivery, so deploy consumers
+// that register a job before producers start dispatching it.
 func (r *Registry) Handle(ctx context.Context, task core.TaskMessage) error {
 	if task == nil {
 		return malformed(fmt.Errorf("%w: delivery is missing", ErrMalformedJob))

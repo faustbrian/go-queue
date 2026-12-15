@@ -78,14 +78,19 @@ closes producer-owned connections.
 until its due time; `Queue.QueueAt` and `typed.Dispatch` with `typed.WithDelay`
 or `typed.DelayUntil` use it. The set is named `{<stream>}:delayed`, or
 `<stream>:delayed` when the stream name already has a hash tag, so it shares
-the stream's cluster hash slot. Its score is the due time in Unix milliseconds.
+the stream's cluster hash slot. A stream name containing `}` without a valid
+hash tag, such as `x}y` or `{}jobs`, could not share that slot, so `QueueAt`
+returns `ErrUnsupported` for it. Each score is the due time in Unix
+milliseconds.
 
 Every worker of the stream moves due jobs into the stream about once a second,
 in batches of 100, with one atomic script that appends each job and removes it
 from the set, so concurrent workers never append a job twice. A job is
 therefore delivered at or after its due time, normally within a second plus
-the read block time. The due time is compared with the moving worker's clock,
-so keep producer and worker clocks synchronized. A delayed job waits until a
+the read block time. The move script compares due times with the server's
+`TIME`, so every worker uses one clock; the producer rounds the due time up to
+the next millisecond, so a job is never moved early. Keep producer clocks
+synchronized with the server for an accurate delay. A delayed job waits until a
 worker of its stream runs.
 
 A positive `WithMaxLength` bounds both the number of waiting jobs, where a full

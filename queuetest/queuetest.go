@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	queue "github.com/faustbrian/go-queue/v2"
 	"github.com/faustbrian/go-queue/v2/core"
 	"github.com/faustbrian/go-queue/v2/internal/jobenvelope"
 	"github.com/faustbrian/go-queue/v2/job"
@@ -45,7 +46,9 @@ type Pushed struct {
 }
 
 // Recorder is an in-memory typed.DelayedPublisher that records every admitted
-// message instead of delivering it. It is safe for concurrent use.
+// message instead of delivering it. It rejects what a real publisher rejects:
+// invalid job options, a nil message and, for QueueAt, a zero due time. It is
+// safe for concurrent use.
 type Recorder struct {
 	mu     sync.Mutex
 	pushed []Pushed
@@ -73,6 +76,9 @@ func (r *Recorder) QueueAt(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if at.IsZero() {
+		return queue.ErrInvalidDueTime
+	}
 	return r.record(message, at, opts)
 }
 
@@ -84,6 +90,11 @@ func (r *Recorder) record(message core.QueuedMessage, at time.Time, opts []job.A
 	}
 	if message == nil {
 		return errors.New("queuetest: queued message is required")
+	}
+	// Reject what a real publisher rejects, such as invalid retry options.
+	queued := job.NewMessage(message, opts...)
+	if err := queued.Validate(); err != nil {
+		return err
 	}
 	body := append([]byte(nil), message.Bytes()...)
 	pushed := Pushed{Body: body, At: at}

@@ -113,7 +113,7 @@ type Worker struct {
 	readPending       func(context.Context, *redis.XPendingExtArgs) ([]redis.XPendingExt, error)
 	readRange         func(context.Context, string, string, string, int64) ([]redis.XMessage, error)
 	autoClaim         func(context.Context, *redis.XAutoClaimArgs) ([]redis.XMessage, string, error)
-	moveDueDelayed    func(context.Context, time.Time) (int64, error)
+	moveDueDelayed    func(context.Context) (int64, error)
 	readContext       context.Context
 	cancelRead        context.CancelFunc
 	tasks             chan redis.XMessage
@@ -229,7 +229,11 @@ func NewWorkerE(opts ...Option) (*Worker, error) {
 	) ([]redis.XMessage, string, error) {
 		return w.rdb.XAutoClaim(ctx, args).Result()
 	}
-	w.moveDueDelayed = w.moveDue
+	if delayedKey, keyErr := streamqueue.DelayedKey(w.opts.streamName); keyErr == nil {
+		w.moveDueDelayed = func(ctx context.Context) (int64, error) {
+			return w.moveDue(ctx, delayedKey)
+		}
+	}
 
 	return w, nil
 }
@@ -433,7 +437,9 @@ func (w *Worker) queue(body string) error {
 // admission command by ctx and the configured command timeout, and returns
 // ErrMaxCapacity when the configured maximum length of waiting entries is
 // reached. Delivery happens at or after at, normally within about a second,
-// compared against the clock of the worker that moves it.
+// compared against the Redis server's clock. A stream name containing '}'
+// without a valid hash tag returns ErrUnsupported, because its delay store
+// could not share the stream's cluster hash slot.
 func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Time) error {
 	if atomic.LoadInt32(&w.stopFlag) == 1 {
 		return queue.ErrQueueShutdown
@@ -447,6 +453,10 @@ func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Tim
 	if at.IsZero() {
 		return queue.ErrInvalidDueTime
 	}
+	delayedKey, err := streamqueue.DelayedKey(w.opts.streamName)
+	if err != nil {
+		return fmt.Errorf("redisstream: %w: %w", queue.ErrUnsupported, err)
+	}
 	member, err := streamqueue.DelayedMember(task.Bytes())
 	if err != nil {
 		return safeerr.Wrap("redisstream: create delayed entry identifier", err)
@@ -455,7 +465,7 @@ func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Tim
 	defer cancel()
 	outcome, err := w.rdb.Eval(
 		ctx, streamqueue.ScheduleDelayedScript,
-		[]string{streamqueue.DelayedKey(w.opts.streamName)},
+		[]string{delayedKey},
 		w.opts.maxLength, streamqueue.DelayedScore(at), member,
 	).Text()
 	if err != nil {
@@ -467,30 +477,27 @@ func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Tim
 	return nil
 }
 
-func (w *Worker) moveDue(ctx context.Context, now time.Time) (int64, error) {
+// moveDue appends one batch of entries that are due by the server's clock.
+func (w *Worker) moveDue(ctx context.Context, delayedKey string) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, w.opts.commandTimeout)
 	defer cancel()
 	return w.rdb.Eval(
 		ctx, streamqueue.MoveDueDelayedScript,
-		[]string{streamqueue.DelayedKey(w.opts.streamName), w.opts.streamName},
-		streamqueue.DelayedScore(now), streamqueue.DelayedMoveBatchSize, w.opts.maxLength,
+		[]string{delayedKey, w.opts.streamName},
+		streamqueue.DelayedMoveBatchSize, w.opts.maxLength,
 	).Int64()
 }
 
 // moveDueDelayedEntries appends every due delayed entry, one bounded batch at
 // a time, and logs a failure unless the worker is stopping.
 func (w *Worker) moveDueDelayedEntries(ctx context.Context) {
-	now := time.Now
-	if w.now != nil {
-		now = w.now
-	}
 	for {
 		select {
 		case <-w.stop:
 			return
 		default:
 		}
-		moved, err := w.moveDueDelayed(ctx, now())
+		moved, err := w.moveDueDelayed(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
 				w.opts.logger.Errorf("error while moving due delayed Redis stream entries: %v", err)

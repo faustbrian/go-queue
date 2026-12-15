@@ -78,10 +78,12 @@ func TestValkeyPublisherQueueAtStoresEncodedJobInDelayStore(t *testing.T) {
 	))
 
 	assert.False(t, server.Exists("jobs"), "a delayed job must not reach the stream early")
-	members, err := server.ZMembers(streamqueue.DelayedKey("jobs"))
+	key, err := streamqueue.DelayedKey("jobs")
+	require.NoError(t, err)
+	members, err := server.ZMembers(key)
 	require.NoError(t, err)
 	require.Len(t, members, 1)
-	score, err := server.ZScore(streamqueue.DelayedKey("jobs"), members[0])
+	score, err := server.ZScore(key, members[0])
 	require.NoError(t, err)
 	assert.Equal(t, float64(due.UnixMilli()), score)
 	_, body, ok := strings.Cut(members[0], ":")
@@ -98,7 +100,7 @@ func TestValkeyPublisherQueueAtRejectsInvalidAdmission(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Time{}), queue.ErrInvalidDueTime)
-	assert.ErrorIs(t, publisher.QueueAt(nil, rawMessage("x"), time.Now()), context.Canceled) //nolint:staticcheck // nil ctx is a tested input.
+	assert.ErrorIs(t, publisher.QueueAt(nilContext(), rawMessage("x"), time.Now()), context.Canceled)
 	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now(),
 		job.AllowOption{}.WithRetryCount(-1)), job.ErrInvalidMessage)
 	assert.EqualError(t, publisher.QueueAt(t.Context(), nil, time.Now()), "valkeystream: queued message is required")
@@ -121,6 +123,21 @@ func TestValkeyWorkerQueueAtRequiresDelayStore(t *testing.T) {
 	assert.Zero(t, stats)
 }
 
+func TestValkeyQueueAtRejectsAStreamNameOutsideItsHashSlot(t *testing.T) {
+	server := miniredis.RunT(t)
+	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("{}jobs"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = publisher.Shutdown() })
+
+	err = publisher.QueueAt(t.Context(), rawMessage("later"), time.Now())
+
+	require.ErrorIs(t, err, queue.ErrUnsupported)
+	require.ErrorIs(t, err, streamqueue.ErrDelayedStreamName)
+	assert.Empty(t, server.Keys(), "nothing may be written for a rejected stream")
+	assert.False(t, delayedStreamSupported("{}jobs"), "a worker of this stream must not start a mover")
+	assert.True(t, delayedStreamSupported("jobs"))
+}
+
 type fakeDelayedTransport struct {
 	*fakeTransport
 	mu    sync.Mutex
@@ -132,7 +149,7 @@ func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, tim
 	return nil
 }
 
-func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64, time.Time) (int64, error) {
+func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64) (int64, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.calls++
@@ -170,4 +187,10 @@ func TestValkeyMoveDueDelayedDrainsFullBatchesAndLogsFailures(t *testing.T) {
 	worker.moveDueDelayed(transport)
 	assert.Equal(t, 4, transport.callCount())
 	assert.Equal(t, int32(1), logger.errors.Load())
+}
+
+// nilContext returns a nil context, the rejected input under test.
+func nilContext() context.Context {
+	var ctx context.Context
+	return ctx
 }

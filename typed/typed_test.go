@@ -96,7 +96,7 @@ func TestDispatchEncodesTheEnvelopeAndNamesTheJob(t *testing.T) {
 		typed.WithOptions(job.AllowOption{}.WithRetryCount(3))))
 
 	require.Len(t, publisher.calls, 1)
-	assert.JSONEq(t, `{"job":"send-invoice","payload":{"id":"inv-2","amount":7}}`, string(publisher.calls[0].body))
+	assert.JSONEq(t, `{"v":1,"job":"send-invoice","payload":{"id":"inv-2","amount":7}}`, string(publisher.calls[0].body))
 	require.Len(t, publisher.calls[0].options, 1)
 	options := publisher.calls[0].options[0]
 	require.NotNil(t, options.RetryCount)
@@ -206,7 +206,7 @@ func TestDispatchRejectsWhatItCannotAdmit(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := typed.Dispatch(test.ctx, test.publisher, test.job, invoice{ID: "x"}, test.options...) //nolint:staticcheck // nil ctx is a tested input.
+			err := typed.Dispatch(test.ctx, test.publisher, test.job, invoice{ID: "x"}, test.options...)
 
 			require.ErrorIs(t, err, test.want)
 			if name == "publisher failure" {
@@ -266,7 +266,7 @@ func TestZeroValueRegistryAcceptsRegistrations(t *testing.T) {
 		return nil
 	}))
 
-	require.NoError(t, registry.Handle(t.Context(), deliver(t, []byte(`{"job":"send-invoice","payload":{}}`))))
+	require.NoError(t, registry.Handle(t.Context(), deliver(t, []byte(`{"v":1,"job":"send-invoice","payload":{}}`))))
 	assert.True(t, called)
 }
 
@@ -283,23 +283,27 @@ func TestHandleClassifiesDeliveriesItCannotRoute(t *testing.T) {
 		wantErr  error
 	}{
 		"unknown job": {
-			task:     deliver(t, []byte(`{"job":"refund","payload":{}}`)),
+			task:     deliver(t, []byte(`{"v":1,"job":"refund","payload":{}}`)),
 			wantCode: typed.FailureCodeUnknownJob, wantErr: typed.ErrUnknownJob,
 		},
 		"not json": {
 			task:     deliver(t, []byte("plain bytes")),
 			wantCode: typed.FailureCodeMalformedJob, wantErr: typed.ErrMalformedJob,
 		},
+		"unknown envelope version": {
+			task:     deliver(t, []byte(`{"v":2,"job":"send-invoice","payload":{}}`)),
+			wantCode: typed.FailureCodeMalformedJob, wantErr: typed.ErrMalformedJob,
+		},
 		"missing job name": {
-			task:     deliver(t, []byte(`{"payload":{}}`)),
+			task:     deliver(t, []byte(`{"v":1,"payload":{}}`)),
 			wantCode: typed.FailureCodeMalformedJob, wantErr: typed.ErrMalformedJob,
 		},
 		"missing payload": {
-			task:     deliver(t, []byte(`{"job":"send-invoice"}`)),
+			task:     deliver(t, []byte(`{"v":1,"job":"send-invoice"}`)),
 			wantCode: typed.FailureCodeMalformedJob, wantErr: typed.ErrMalformedJob,
 		},
 		"payload of the wrong type": {
-			task:     deliver(t, []byte(`{"job":"send-invoice","payload":{"amount":"twelve"}}`)),
+			task:     deliver(t, []byte(`{"v":1,"job":"send-invoice","payload":{"amount":"twelve"}}`)),
 			wantCode: typed.FailureCodeMalformedJob, wantErr: typed.ErrMalformedJob,
 		},
 		"nil delivery": {
@@ -323,7 +327,7 @@ func TestHandleReturnsHandlerErrorsUnchanged(t *testing.T) {
 	var next error
 	registry := typed.NewRegistry()
 	require.NoError(t, typed.Register(registry, sendInvoice, func(context.Context, invoice) error { return next }))
-	task := deliver(t, []byte(`{"job":"send-invoice","payload":{"id":"inv-3"}}`))
+	task := deliver(t, []byte(`{"v":1,"job":"send-invoice","payload":{"id":"inv-3"}}`))
 
 	for _, want := range []error{retryable, permanent} {
 		next = want
@@ -343,7 +347,7 @@ func TestHandlerReceivesTheDeliveryContext(t *testing.T) {
 	}))
 
 	ctx := context.WithValue(t.Context(), key{}, "delivery")
-	require.NoError(t, registry.Handle(ctx, deliver(t, []byte(`{"job":"send-invoice","payload":{}}`))))
+	require.NoError(t, registry.Handle(ctx, deliver(t, []byte(`{"v":1,"job":"send-invoice","payload":{}}`))))
 	assert.Equal(t, "delivery", got)
 }
 

@@ -85,11 +85,13 @@ reflection, and keeps no global registry.
   return `ErrInvalidJob`; a second handler for a name returns `ErrDuplicateJob`.
 - `Registry.Handle` has the run-function signature, so pass it to
   `queue.WithFn` or a backend's `WithRunFunc`. An unregistered name fails as a
-  malformed `management.Failure` with code `unknown_job`; an undecodable
+  malformed `management.Failure` with code `unknown_job` and is dead-lettered
+  on first delivery, so register a job in consumers before producers dispatch
+  it; an undecodable
   envelope or payload fails as malformed with code `malformed_job`. Handler
   errors pass through unchanged.
 - `typed.Dispatch(ctx, publisher, job, payload, options...)` encodes the payload
-  as JSON inside a `{"job":…,"payload":…}` envelope and sets the message's
+  as JSON inside a `{"v":1,"job":…,"payload":…}` envelope and sets the message's
   metadata `JobType` to the job name unless the options set one. A payload or
   handler of the wrong type does not compile.
 - `typed.WithDelay` and `typed.DelayUntil` require a `typed.DelayedPublisher`

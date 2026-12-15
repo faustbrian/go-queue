@@ -12,7 +12,8 @@ versioning and Keep a Changelog structure.
   `Handle` method is the run function, and `typed.Dispatch` encodes and admits
   a payload. A payload or handler of the wrong type does not compile. An
   unregistered job or undecodable payload fails as malformed with code
-  `unknown_job` or `malformed_job` and is not retried.
+  `unknown_job` or `malformed_job` and is not retried, so consumers must
+  register a job before producers dispatch it.
 - Package `queuetest` adds `Recorder`, an in-memory publisher, with
   `AssertPushed`, `AssertPushedTimes`, `AssertNotPushed` and
   `AssertNothingPushed`, and `Attempt`, which runs one delivery through a

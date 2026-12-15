@@ -351,12 +351,16 @@ func (t *nativeTransport) ScheduleDelayed(
 	if err := request.Validate(t.maxPayloadBytes); err != nil {
 		return err
 	}
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	if err != nil {
+		return fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+	}
 	member, err := streamqueue.DelayedMember(body)
 	if err != nil {
 		return safeerr.Wrap("valkeystream: create delayed entry identifier", err)
 	}
 	cmd := t.client.B().Eval().Script(streamqueue.ScheduleDelayedScript).Numkeys(1).
-		Key(streamqueue.DelayedKey(stream)).
+		Key(delayedKey).
 		Arg(strconv.FormatInt(maxLength, 10), streamqueue.DelayedScore(at), member).Build()
 	outcome, err := t.client.Do(ctx, cmd).ToString()
 	if err != nil {
@@ -368,14 +372,18 @@ func (t *nativeTransport) ScheduleDelayed(
 	return nil
 }
 
-// MoveDueDelayed appends up to one batch of entries due at now to stream.
+// MoveDueDelayed appends up to one batch of entries that are due by the
+// server's clock to stream.
 func (t *nativeTransport) MoveDueDelayed(
-	ctx context.Context, stream string, maxLength int64, now time.Time,
+	ctx context.Context, stream string, maxLength int64,
 ) (int64, error) {
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	if err != nil {
+		return 0, fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+	}
 	cmd := t.client.B().Eval().Script(streamqueue.MoveDueDelayedScript).Numkeys(2).
-		Key(streamqueue.DelayedKey(stream), stream).
+		Key(delayedKey, stream).
 		Arg(
-			streamqueue.DelayedScore(now),
 			strconv.FormatInt(streamqueue.DelayedMoveBatchSize, 10),
 			strconv.FormatInt(maxLength, 10),
 		).Build()

@@ -3,9 +3,16 @@ package streamqueue
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
+)
+
+// ErrDelayedStreamName reports a stream name whose delay store could not share
+// its cluster hash slot.
+var ErrDelayedStreamName = errors.New(
+	"delayed dispatch needs a stream name without '}' unless it has a non-empty {hash tag}",
 )
 
 const (
@@ -30,14 +37,17 @@ return 'ok'
 `
 	// MoveDueDelayedScript appends due members to the stream and removes them
 	// from the delay store in one atomic step, so concurrent workers never
-	// append the same member twice. KEYS[1] is the delay store and KEYS[2]
-	// the stream; ARGV is now in milliseconds, batch size and stream
-	// capacity. A full stream leaves the remaining members waiting. A member
-	// without an identifier is appended whole so its consumer reports it as
-	// malformed instead of the store silently dropping it.
+	// append the same member twice. Due means a score at or below the server's
+	// TIME in milliseconds, so every worker compares against one clock.
+	// KEYS[1] is the delay store and KEYS[2] the stream; ARGV is batch size and
+	// stream capacity. A full stream leaves the remaining members waiting. A
+	// member without an identifier is appended whole so its consumer reports it
+	// as malformed instead of the store silently dropping it.
 	MoveDueDelayedScript = `
-local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[2]))
-local capacity = tonumber(ARGV[3])
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, tonumber(ARGV[1]))
+local capacity = tonumber(ARGV[2])
 local moved = 0
 for _, member in ipairs(due) do
   if capacity > 0 and redis.call('XLEN', KEYS[2]) >= capacity then break end
@@ -54,14 +64,19 @@ return moved
 
 // DelayedKey returns the delay store key for stream. It shares the stream's
 // cluster hash slot: a stream with a hash tag keeps it, and any other stream
-// name becomes the hash tag of the delay store key.
-func DelayedKey(stream string) string {
+// name becomes the hash tag of the delay store key. A stream name containing
+// '}' without a valid hash tag cannot share its slot and returns
+// ErrDelayedStreamName.
+func DelayedKey(stream string) (string, error) {
 	if open := strings.IndexByte(stream, '{'); open >= 0 {
 		if end := strings.IndexByte(stream[open+1:], '}'); end > 0 {
-			return stream + delayedKeySuffix
+			return stream + delayedKeySuffix, nil
 		}
 	}
-	return "{" + stream + "}" + delayedKeySuffix
+	if strings.IndexByte(stream, '}') >= 0 {
+		return "", ErrDelayedStreamName
+	}
+	return "{" + stream + "}" + delayedKeySuffix, nil
 }
 
 // DelayedMember prefixes body with a random identifier so identical bodies
@@ -74,7 +89,12 @@ func DelayedMember(body []byte) (string, error) {
 	return hex.EncodeToString(id) + ":" + string(body), nil
 }
 
-// DelayedScore formats at as the delay store score in Unix milliseconds.
+// DelayedScore formats at as the delay store score in Unix milliseconds,
+// rounded up so a job is never due before at.
 func DelayedScore(at time.Time) string {
-	return strconv.FormatInt(at.UnixMilli(), 10)
+	milliseconds := at.UnixMilli()
+	if at.Sub(time.UnixMilli(milliseconds)) > 0 {
+		milliseconds++
+	}
+	return strconv.FormatInt(milliseconds, 10)
 }

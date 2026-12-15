@@ -11,7 +11,7 @@ import (
 func TestEncodeDecodeRoundTrip(t *testing.T) {
 	body, err := Encode("send-invoice", map[string]int{"amount": 7})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"job":"send-invoice","payload":{"amount":7}}`, string(body))
+	assert.JSONEq(t, `{"v":1,"job":"send-invoice","payload":{"amount":7}}`, string(body))
 
 	envelope, err := Decode(body)
 	require.NoError(t, err)
@@ -32,11 +32,13 @@ func TestEncodeReportsAnUnsupportedPayload(t *testing.T) {
 func TestDecodeRejectsBodiesThatAreNotEnvelopes(t *testing.T) {
 	for name, body := range map[string]string{
 		"not json":        "plain",
-		"missing job":     `{"payload":{}}`,
-		"empty job":       `{"job":"","payload":{}}`,
-		"missing payload": `{"job":"x"}`,
-		"blank payload":   `{"job":"x","payload":  }`,
-		"wrong job type":  `{"job":1,"payload":{}}`,
+		"missing job":     `{"v":1,"payload":{}}`,
+		"empty job":       `{"v":1,"job":"","payload":{}}`,
+		"missing payload": `{"v":1,"job":"x"}`,
+		"blank payload":   `{"v":1,"job":"x","payload":  }`,
+		"wrong job type":  `{"v":1,"job":1,"payload":{}}`,
+		"missing version": `{"job":"x","payload":{}}`,
+		"unknown version": `{"v":2,"job":"x","payload":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Decode([]byte(body))
@@ -47,7 +49,7 @@ func TestDecodeRejectsBodiesThatAreNotEnvelopes(t *testing.T) {
 }
 
 func TestDecodeAcceptsANullPayload(t *testing.T) {
-	envelope, err := Decode([]byte(`{"job":"x","payload":null}`))
+	envelope, err := Decode([]byte(`{"v":1,"job":"x","payload":null}`))
 
 	require.NoError(t, err)
 	assert.Equal(t, json.RawMessage("null"), envelope.Payload)

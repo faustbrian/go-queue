@@ -79,9 +79,25 @@ func streamLength(t *testing.T, client *redis.Client) int64 {
 	return length
 }
 
+func delayedKey(t *testing.T, stream string) string {
+	t.Helper()
+	key, err := streamqueue.DelayedKey(stream)
+	require.NoError(t, err)
+	return key
+}
+
+// moveDueAt sets the server clock to now and moves one batch of due entries.
+func moveDueAt(t *testing.T, server *miniredis.Miniredis, worker *Worker, now time.Time) int64 {
+	t.Helper()
+	server.SetTime(now)
+	moved, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+	require.NoError(t, err)
+	return moved
+}
+
 func waitingLength(t *testing.T, client *redis.Client) int64 {
 	t.Helper()
-	length, err := client.ZCard(t.Context(), streamqueue.DelayedKey("jobs")).Result()
+	length, err := client.ZCard(t.Context(), delayedKey(t, "jobs")).Result()
 	require.NoError(t, err)
 	return length
 }
@@ -94,15 +110,12 @@ func TestRedisQueueAtHoldsTaskUntilItsDueTime(t *testing.T) {
 
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
 
-	moved, err := worker.moveDue(t.Context(), due.Add(-time.Millisecond))
-	require.NoError(t, err)
-	assert.Zero(t, moved, "an entry must not move before its due time")
+	assert.Zero(t, moveDueAt(t, server, worker, due.Add(-time.Millisecond)),
+		"an entry must not move before its due time")
 	assert.Zero(t, streamLength(t, client))
 	assert.Equal(t, int64(1), waitingLength(t, client))
 
-	moved, err = worker.moveDue(t.Context(), due)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), moved)
+	assert.Equal(t, int64(1), moveDueAt(t, server, worker, due))
 	assert.Zero(t, waitingLength(t, client))
 
 	delivery, err := worker.Request()
@@ -130,14 +143,13 @@ func TestRedisWorkerDeliversDueDelayedTaskFromItsReadLoop(t *testing.T) {
 func TestRedisQueueAtKeepsIdenticalBodiesAsSeparateEntries(t *testing.T) {
 	server := miniredis.RunT(t)
 	worker, client := newDelayedWorker(t, server)
-	due := time.Now()
+	due := time.Date(2030, time.June, 1, 0, 0, 0, 0, time.UTC)
 	message := job.NewMessage(rawMessage("same"))
 
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
-	moved, err := worker.moveDue(t.Context(), due)
+	moved := moveDueAt(t, server, worker, due)
 
-	require.NoError(t, err)
 	assert.Equal(t, int64(2), moved)
 	assert.Equal(t, int64(2), streamLength(t, client))
 }
@@ -145,30 +157,56 @@ func TestRedisQueueAtKeepsIdenticalBodiesAsSeparateEntries(t *testing.T) {
 func TestRedisQueueAtAppliesCapacityToWaitingAndMovedEntries(t *testing.T) {
 	server := miniredis.RunT(t)
 	worker, client := newDelayedWorker(t, server, WithMaxLength(1))
-	due := time.Now()
+	due := time.Date(2030, time.June, 1, 0, 0, 0, 0, time.UTC)
 	message := job.NewMessage(rawMessage("bounded"))
 
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
 	require.ErrorIs(t, worker.QueueAt(t.Context(), &message, due), queue.ErrMaxCapacity)
 
 	require.NoError(t, worker.Queue(&message))
-	moved, err := worker.moveDue(t.Context(), due)
-	require.NoError(t, err)
-	assert.Zero(t, moved, "a full stream must leave due entries waiting")
+	assert.Zero(t, moveDueAt(t, server, worker, due), "a full stream must leave due entries waiting")
 	assert.Equal(t, int64(1), waitingLength(t, client))
 	assert.Equal(t, int64(1), streamLength(t, client))
+}
+
+func TestRedisQueueAtNeverMovesAnEntryBeforeASubMillisecondDueTime(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server)
+	due := time.Date(2030, time.March, 4, 5, 6, 7, 0, time.UTC).Add(1500 * time.Microsecond)
+	message := job.NewMessage(rawMessage("half"))
+
+	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
+
+	assert.Zero(t, moveDueAt(t, server, worker, due.Truncate(time.Millisecond)),
+		"an entry due at x.5 ms must not move at x ms")
+	assert.Equal(t, int64(1), moveDueAt(t, server, worker, due.Truncate(time.Millisecond).Add(time.Millisecond)))
+	assert.Equal(t, int64(1), streamLength(t, client))
+}
+
+func TestRedisQueueAtRejectsAStreamNameOutsideItsHashSlot(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, _ := newDelayedWorker(t, server, WithStreamName("x}y"))
+	message := job.NewMessage(rawMessage("later"))
+
+	err := worker.QueueAt(t.Context(), &message, time.Now())
+
+	require.ErrorIs(t, err, queue.ErrUnsupported)
+	require.ErrorIs(t, err, streamqueue.ErrDelayedStreamName)
+	assert.Nil(t, worker.moveDueDelayed, "a stream without a delay store needs no mover")
+	assert.Empty(t, server.Keys(), "nothing may be written for a rejected stream")
 }
 
 func TestRedisMoveDueDrainsMoreThanOneBatch(t *testing.T) {
 	server := miniredis.RunT(t)
 	worker, client := newDelayedWorker(t, server)
-	due := time.Now()
+	due := time.Date(2030, time.June, 1, 0, 0, 0, 0, time.UTC)
 	message := job.NewMessage(rawMessage("bulk"))
 	total := int(streamqueue.DelayedMoveBatchSize) + 7
 	for range total {
 		require.NoError(t, worker.QueueAt(t.Context(), &message, due))
 	}
 
+	server.SetTime(due)
 	worker.moveDueDelayedEntries(t.Context())
 
 	assert.Equal(t, int64(total), streamLength(t, client))
@@ -178,14 +216,11 @@ func TestRedisMoveDueDrainsMoreThanOneBatch(t *testing.T) {
 func TestRedisMoveDueAppendsForeignMemberWhole(t *testing.T) {
 	server := miniredis.RunT(t)
 	worker, client := newDelayedWorker(t, server)
-	require.NoError(t, client.ZAdd(t.Context(), streamqueue.DelayedKey("jobs"), redis.Z{
+	require.NoError(t, client.ZAdd(t.Context(), delayedKey(t, "jobs"), redis.Z{
 		Score: 1, Member: "no-identifier",
 	}).Err())
 
-	moved, err := worker.moveDue(t.Context(), time.Now())
-
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), moved)
+	assert.Equal(t, int64(1), moveDueAt(t, server, worker, time.Now()))
 	entries, err := client.XRange(t.Context(), "jobs", "-", "+").Result()
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -198,7 +233,7 @@ func TestRedisMoveDueFailureIsLoggedAndRetriedNextPass(t *testing.T) {
 	worker := &Worker{
 		stop: make(chan struct{}),
 		opts: newOptions(WithLogger(logger)),
-		moveDueDelayed: func(context.Context, time.Time) (int64, error) {
+		moveDueDelayed: func(context.Context) (int64, error) {
 			calls++
 			return 0, errors.New("script failed")
 		},
@@ -239,7 +274,7 @@ func TestRedisQueueAtRejectsInvalidAdmission(t *testing.T) {
 				require.NoError(t, worker.Shutdown())
 			}
 
-			err := worker.QueueAt(test.ctx, test.task, test.at) //nolint:staticcheck // nil ctx is a tested input.
+			err := worker.QueueAt(test.ctx, test.task, test.at)
 
 			require.ErrorIs(t, err, test.want)
 			assert.Zero(t, waitingLength(t, client))

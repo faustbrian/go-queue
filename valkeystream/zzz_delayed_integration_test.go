@@ -60,8 +60,10 @@ func TestValkey9DelayedTypedJobIsDeliveredAfterItsDueTimeAndNotBefore(t *testing
 		delayedReminder{Account: "acct-42"}, typed.WithDelay(delay)))
 	due := dispatchedAt.Add(delay)
 
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	require.NoError(t, err)
 	waiting, err := client.Do(t.Context(),
-		client.B().Zcard().Key(streamqueue.DelayedKey(stream)).Build()).ToInt64()
+		client.B().Zcard().Key(delayedKey).Build()).ToInt64()
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), waiting, "the job must wait in the delay store")
 
@@ -83,7 +85,7 @@ func TestValkey9DelayedTypedJobIsDeliveredAfterItsDueTimeAndNotBefore(t *testing
 		t.Fatal("delayed job was not handled after its due time")
 	}
 	waiting, err = client.Do(t.Context(),
-		client.B().Zcard().Key(streamqueue.DelayedKey(stream)).Build()).ToInt64()
+		client.B().Zcard().Key(delayedKey).Build()).ToInt64()
 	require.NoError(t, err)
 	assert.Zero(t, waiting)
 }

@@ -14,11 +14,34 @@ func TestDelayedKeySharesTheStreamHashSlot(t *testing.T) {
 		"jobs":          "{jobs}:delayed",
 		"{tenant}:jobs": "{tenant}:jobs:delayed",
 		"a{b}c":         "a{b}c:delayed",
-		"{}jobs":        "{{}jobs}:delayed",
 		"open{only":     "{open{only}:delayed",
+		"x{}y{z}":       "",
+		"{}jobs":        "",
+		"x}y":           "",
 	} {
-		assert.Equal(t, want, DelayedKey(stream), stream)
+		key, err := DelayedKey(stream)
+		if want == "" {
+			assert.ErrorIs(t, err, ErrDelayedStreamName, stream)
+			assert.Empty(t, key, stream)
+			continue
+		}
+		require.NoError(t, err, stream)
+		assert.Equal(t, want, key, stream)
+		assert.Equal(t, hashSlotContent(stream), hashSlotContent(key), stream)
 	}
+}
+
+// hashSlotContent returns the part of key that Redis Cluster hashes.
+func hashSlotContent(key string) string {
+	open := strings.IndexByte(key, '{')
+	if open < 0 {
+		return key
+	}
+	end := strings.IndexByte(key[open+1:], '}')
+	if end <= 0 {
+		return key
+	}
+	return key[open+1 : open+1+end]
 }
 
 func TestDelayedMemberIsUniqueAndKeepsTheBody(t *testing.T) {
@@ -38,8 +61,11 @@ func TestDelayedMemberIsUniqueAndKeepsTheBody(t *testing.T) {
 	}
 }
 
-func TestDelayedScoreIsUnixMilliseconds(t *testing.T) {
-	at := time.Date(2030, time.January, 2, 3, 4, 5, 678_900_000, time.UTC)
+func TestDelayedScoreRoundsUpToTheNextMillisecond(t *testing.T) {
+	whole := time.Date(2030, time.January, 2, 3, 4, 5, 678_000_000, time.UTC)
 
-	assert.Equal(t, "1893553445678", DelayedScore(at))
+	assert.Equal(t, "1893553445678", DelayedScore(whole))
+	assert.Equal(t, "1893553445679", DelayedScore(whole.Add(500*time.Microsecond)),
+		"a due time at x.5 ms must not become due at x ms")
+	assert.Equal(t, "1893553445679", DelayedScore(whole.Add(time.Nanosecond)))
 }

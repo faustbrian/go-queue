@@ -90,7 +90,7 @@ func TestQueueAtRejectsWhatItCannotDelay(t *testing.T) {
 			q, err := NewQueue(WithWorker(worker))
 			require.NoError(t, err)
 
-			err = q.QueueAt(test.ctx, mockMessage{message: "later"}, test.at, test.opts...) //nolint:staticcheck // nil ctx is a tested input.
+			err = q.QueueAt(test.ctx, mockMessage{message: "later"}, test.at, test.opts...)
 
 			require.ErrorIs(t, err, test.want)
 			assert.Empty(t, delayed.calls)

@@ -25,7 +25,7 @@ var _ core.DelayedWorker = (*Worker)(nil)
 // dispatch. Transports without it make QueueAt return ErrUnsupported.
 type delayedTransport interface {
 	ScheduleDelayed(ctx context.Context, stream string, maxLength int64, at time.Time, body []byte) error
-	MoveDueDelayed(ctx context.Context, stream string, maxLength int64, now time.Time) (int64, error)
+	MoveDueDelayed(ctx context.Context, stream string, maxLength int64) (int64, error)
 }
 
 var newValkeyClient = valkey.NewClient
@@ -141,7 +141,7 @@ func newWorkerForTransport(opts options, transport streamqueue.Transport) *Worke
 	worker.wait.Add(2)
 	go worker.readLoop()
 	go worker.reclaimLoop()
-	if delayed, ok := transport.(delayedTransport); ok {
+	if delayed, ok := transport.(delayedTransport); ok && delayedStreamSupported(opts.stream) {
 		worker.wait.Add(1)
 		go worker.moveDelayedLoop(delayed)
 	}
@@ -183,8 +183,9 @@ func (w *Worker) Queue(task core.TaskMessage) error {
 // the stream appends it for delivery. The admission command is bounded by ctx
 // and the configured command timeout. It returns ErrMaxCapacity when the
 // configured maximum length of waiting entries is reached. Delivery happens at
-// or after at, normally within about a second, compared against the clock of
-// the worker that moves it.
+// or after at, normally within about a second, compared against the Valkey
+// server's clock. A stream name containing '}' without a valid hash tag returns
+// ErrUnsupported, because its delay store could not share the stream's slot.
 func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Time) error {
 	if w.stopped.Load() {
 		return queue.ErrQueueShutdown
@@ -351,6 +352,13 @@ func (w *Worker) reclaimLoop() {
 	}
 }
 
+// delayedStreamSupported reports whether stream can have a delay store in its
+// cluster hash slot; QueueAt rejects the others, so they need no mover.
+func delayedStreamSupported(stream string) bool {
+	_, err := streamqueue.DelayedKey(stream)
+	return err == nil
+}
+
 // moveDelayedLoop appends due delayed entries to the stream every poll
 // interval, one bounded batch at a time, until the worker stops.
 func (w *Worker) moveDelayedLoop(delayed delayedTransport) {
@@ -374,7 +382,7 @@ func (w *Worker) moveDelayedLoop(delayed delayedTransport) {
 func (w *Worker) moveDueDelayed(delayed delayedTransport) {
 	for w.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(w.ctx, w.opts.commandTimeout)
-		moved, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength, w.now())
+		moved, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength)
 		cancel()
 		if err != nil {
 			if w.ctx.Err() == nil {

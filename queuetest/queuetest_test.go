@@ -139,7 +139,7 @@ func TestAssertNothingPushedCountsUntypedMessagesAndReset(t *testing.T) {
 
 func TestPushedJobsReportsAPayloadOfTheWrongShape(t *testing.T) {
 	recorder := queuetest.NewRecorder()
-	require.NoError(t, recorder.Queue(rawMessage(`{"job":"send-welcome","payload":{"address":42}}`)))
+	require.NoError(t, recorder.Queue(rawMessage(`{"v":1,"job":"send-welcome","payload":{"address":42}}`)))
 	spy := newSpy(t)
 
 	values, _ := queuetest.PushedJobs(spy, recorder, sendWelcome)
@@ -166,14 +166,18 @@ func TestRecorderFailWithRejectsAdmissionWithoutRecording(t *testing.T) {
 	queuetest.AssertPushedTimes(t, recorder, sendWelcome, 1)
 }
 
-func TestRecorderQueueAtHonorsContextAndRequiresAMessage(t *testing.T) {
+func TestRecorderRejectsWhatARealPublisherRejects(t *testing.T) {
 	recorder := queuetest.NewRecorder()
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	assert.ErrorIs(t, recorder.QueueAt(canceled, rawMessage("x"), time.Now()), context.Canceled)
-	assert.ErrorIs(t, recorder.QueueAt(nil, rawMessage("x"), time.Now()), context.Canceled) //nolint:staticcheck // nil ctx is a tested input.
+	assert.ErrorIs(t, recorder.QueueAt(nilContext(), rawMessage("x"), time.Now()), context.Canceled)
 	assert.EqualError(t, recorder.Queue(nil), "queuetest: queued message is required")
+	assert.ErrorIs(t, recorder.QueueAt(t.Context(), rawMessage("x"), time.Time{}), queue.ErrInvalidDueTime)
+	assert.ErrorIs(t, recorder.Queue(rawMessage("x"), job.AllowOption{}.WithRetryCount(-1)), job.ErrInvalidMessage)
+	assert.ErrorIs(t, typed.Dispatch(t.Context(), recorder, sendWelcome, welcomeEmail{},
+		typed.WithOptions(job.AllowOption{}.WithTimeout(-time.Second))), job.ErrInvalidMessage)
 	assert.True(t, queuetest.AssertNothingPushed(t, recorder))
 }
 
@@ -259,4 +263,10 @@ func TestRecorderAndQueueAreInterchangeablePublishers(t *testing.T) {
 	for _, publisher := range []typed.DelayedPublisher{q, queuetest.NewRecorder()} {
 		assert.NoError(t, typed.Dispatch(t.Context(), publisher, sendWelcome, welcomeEmail{}))
 	}
+}
+
+// nilContext returns a nil context, the rejected input under test.
+func nilContext() context.Context {
+	var ctx context.Context
+	return ctx
 }
