@@ -18,6 +18,7 @@ func TestDelayedKeySharesTheStreamHashSlot(t *testing.T) {
 		"x{}y{z}":       "",
 		"{}jobs":        "",
 		"x}y":           "",
+		"":              "",
 	} {
 		key, err := DelayedKey(stream)
 		if want == "" {

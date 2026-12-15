@@ -110,6 +110,8 @@ func TestRedisQueueAtHoldsTaskUntilItsDueTime(t *testing.T) {
 
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
 
+	assert.Zero(t, moveDueAt(t, server, worker, due.Add(-time.Microsecond)),
+		"an entry must not move one microsecond before its due time")
 	assert.Zero(t, moveDueAt(t, server, worker, due.Add(-time.Millisecond)),
 		"an entry must not move before its due time")
 	assert.Zero(t, streamLength(t, client))

@@ -3,7 +3,8 @@
 [Documentation index](../README.md) · [Backend selection](../backend-support.md)
 
 Import `github.com/faustbrian/go-queue/v2/adapters/redisstream` as
-`redisstream`. The former `/redisstream` compatibility path was removed in v2.
+`redisstream`. It requires Redis 6.2 or later, because reclaim uses
+`XAUTOCLAIM`. The former `/redisstream` compatibility path was removed in v2.
 Configure a stream, group, and unique
 consumer name.
 
@@ -125,7 +126,8 @@ hash tag, such as `x}y` or `{}jobs`, could not share that slot, so `QueueAt`
 returns `ErrUnsupported` for it. Each score is the due time in Unix
 milliseconds.
 
-Every worker of the stream moves due jobs into the stream about once a second,
+Like reclaim, delayed dispatch needs Redis 6.2 or later. Every worker of the
+stream moves due jobs into the stream about once a second,
 in batches of 100, with one atomic script that appends each job and removes it
 from the set, so concurrent workers never append a job twice. A job is
 therefore delivered at or after its due time, normally within a second plus

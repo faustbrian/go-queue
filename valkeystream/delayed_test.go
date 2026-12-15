@@ -138,6 +138,19 @@ func TestValkeyQueueAtRejectsAStreamNameOutsideItsHashSlot(t *testing.T) {
 	assert.True(t, delayedStreamSupported("jobs"))
 }
 
+func TestValkeyWorkerStartsNoMoverForAnUnsupportedStream(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	opts.stream = "{}jobs"
+	opts.delayedPollInterval = time.Millisecond
+	transport := &fakeDelayedTransport{fakeTransport: newFakeTransport(streamqueue.Delivery{})}
+
+	worker := newWorkerForTransport(opts, transport)
+	time.Sleep(50 * time.Millisecond)
+	require.NoError(t, worker.Shutdown())
+
+	assert.Zero(t, transport.callCount(), "a stream without a delay store must never be moved")
+}
+
 type fakeDelayedTransport struct {
 	*fakeTransport
 	mu    sync.Mutex
