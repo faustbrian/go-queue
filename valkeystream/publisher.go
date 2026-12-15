@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+	"time"
 
 	queue "github.com/faustbrian/go-queue/v2"
 	"github.com/faustbrian/go-queue/v2/core"
@@ -69,6 +70,29 @@ func (publisher *Publisher) Queue(
 		Body: queued.Bytes(),
 	})
 	return err
+}
+
+// QueueAt validates and encodes one job and holds it in the stream's delay
+// store until at. A worker of the same stream appends it for delivery at or
+// after at. The admission command is bounded by ctx and the configured
+// command timeout; a full delay store returns ErrMaxCapacity.
+func (publisher *Publisher) QueueAt(
+	ctx context.Context,
+	message core.QueuedMessage,
+	at time.Time,
+	options ...job.AllowOption,
+) error {
+	if publisher.stopped.Load() {
+		return queue.ErrQueueShutdown
+	}
+	if message == nil {
+		return errors.New("valkeystream: queued message is required")
+	}
+	queued := job.NewMessage(message, options...)
+	if err := queued.Validate(); err != nil {
+		return err
+	}
+	return scheduleDelayed(ctx, publisher.transport, publisher.opts, at, queued.Bytes())
 }
 
 // Shutdown closes the producer-owned Valkey connections.

@@ -9,6 +9,7 @@
 | Consumer groups | Process only | No | Yes | Yes | Queue group | Channel | Queue |
 | Strict global ordering | No | No | Per stream, affected by groups | Per stream, affected by groups | No | No | Per queue, affected by consumers |
 | Native delayed delivery | No | No | No | No | No | Requeue delay | TTL/DLX, not wrapped |
+| Delayed dispatch (`QueueAt`) | `ErrUnsupported` | `ErrUnsupported` | Sorted-set delay store | Sorted-set delay store | `ErrUnsupported` | `ErrUnsupported` | `ErrUnsupported` |
 | Pending reclaim | N/A | No | Bounded `XAUTOCLAIM` | Bounded `XAUTOCLAIM` | No | Server-managed | Broker requeue |
 | Terminal dead letter | N/A | No | Append-before-ack stream | Append-before-ack stream | No | Package-owned terminal publish before FIN | Confirmed configured terminal publish before source ack |
 | Failure/dead-letter management | No | No | List, inspect, retry, bulk retry, replay to allowlisted streams, delete, record purge | List, inspect, retry, bulk retry, replay to allowlisted streams, delete, record purge | No | No | No |

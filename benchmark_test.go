@@ -21,11 +21,7 @@ func testQueue(b *testing.B, pool testqueue) {
 	message := job.NewTask(func(context.Context) error {
 		return nil
 	},
-		job.AllowOption{
-			RetryCount: job.Int64(100),
-			RetryDelay: job.Time(30 * time.Millisecond),
-			Timeout:    job.Time(3 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(100).WithRetryDelay(30*time.Millisecond).WithTimeout(3*time.Millisecond),
 	)
 
 	b.ReportAllocs()

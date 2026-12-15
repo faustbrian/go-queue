@@ -76,6 +76,18 @@
     },
     {
       "module_directory": ".",
+      "directory": "internal/jobenvelope",
+      "name": "jobenvelope",
+      "import_path": "github.com/faustbrian/go-queue/v2/internal/jobenvelope",
+      "kind": "internal",
+      "production": true,
+      "executable": true,
+      "coverage_required": true,
+      "build_required": true,
+      "build_tags": []
+    },
+    {
+      "module_directory": ".",
       "directory": "internal/safeerr",
       "name": "safeerr",
       "import_path": "github.com/faustbrian/go-queue/v2/internal/safeerr",
@@ -244,9 +256,33 @@
     },
     {
       "module_directory": ".",
+      "directory": "queuetest",
+      "name": "queuetest",
+      "import_path": "github.com/faustbrian/go-queue/v2/queuetest",
+      "kind": "public",
+      "production": true,
+      "executable": true,
+      "coverage_required": true,
+      "build_required": true,
+      "build_tags": []
+    },
+    {
+      "module_directory": ".",
       "directory": "redisdb",
       "name": "redisdb",
       "import_path": "github.com/faustbrian/go-queue/v2/redisdb",
+      "kind": "public",
+      "production": true,
+      "executable": true,
+      "coverage_required": true,
+      "build_required": true,
+      "build_tags": []
+    },
+    {
+      "module_directory": ".",
+      "directory": "typed",
+      "name": "typed",
+      "import_path": "github.com/faustbrian/go-queue/v2/typed",
       "kind": "public",
       "production": true,
       "executable": true,

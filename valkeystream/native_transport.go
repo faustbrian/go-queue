@@ -343,6 +343,57 @@ func (t *nativeTransport) Add(ctx context.Context, request streamqueue.AddReques
 	return id, nil
 }
 
+// ScheduleDelayed adds body to the stream's delay store with due time at.
+func (t *nativeTransport) ScheduleDelayed(
+	ctx context.Context, stream string, maxLength int64, at time.Time, body []byte,
+) error {
+	request := streamqueue.AddRequest{Stream: stream, MaxLength: maxLength, Body: body}
+	if err := request.Validate(t.maxPayloadBytes); err != nil {
+		return err
+	}
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	if err != nil {
+		return fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+	}
+	member, err := streamqueue.DelayedMember(body)
+	if err != nil {
+		return safeerr.Wrap("valkeystream: create delayed entry identifier", err)
+	}
+	cmd := t.client.B().Eval().Script(streamqueue.ScheduleDelayedScript).Numkeys(1).
+		Key(delayedKey).
+		Arg(strconv.FormatInt(maxLength, 10), streamqueue.DelayedScore(at), member).Build()
+	outcome, err := t.client.Do(ctx, cmd).ToString()
+	if err != nil {
+		return safeerr.Wrap("valkeystream: schedule delayed entry", err)
+	}
+	if outcome == "capacity" {
+		return queue.ErrMaxCapacity
+	}
+	return nil
+}
+
+// MoveDueDelayed appends up to one batch of entries that are due by the
+// server's clock to stream.
+func (t *nativeTransport) MoveDueDelayed(
+	ctx context.Context, stream string, maxLength int64,
+) (int64, error) {
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	if err != nil {
+		return 0, fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+	}
+	cmd := t.client.B().Eval().Script(streamqueue.MoveDueDelayedScript).Numkeys(2).
+		Key(delayedKey, stream).
+		Arg(
+			strconv.FormatInt(streamqueue.DelayedMoveBatchSize, 10),
+			strconv.FormatInt(maxLength, 10),
+		).Build()
+	moved, err := t.client.Do(ctx, cmd).ToInt64()
+	if err != nil {
+		return 0, safeerr.Wrap("valkeystream: move due delayed entries", err)
+	}
+	return moved, nil
+}
+
 func (t *nativeTransport) Read(
 	ctx context.Context, request streamqueue.ReadRequest,
 ) ([]streamqueue.Delivery, error) {

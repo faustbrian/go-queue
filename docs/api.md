@@ -19,6 +19,11 @@ maps the stable concepts new adopters need.
   panic without retaining or formatting its value.
 - `Queue.Queue` submits byte-backed messages; `Queue.QueueTask` submits local
   functions.
+- `Queue.QueueAt(ctx, message, at, options...)` admits a message for delivery
+  no earlier than `at` when the worker implements `core.DelayedWorker` (Redis
+  Streams and Valkey Streams). Other workers return `ErrUnsupported`, which
+  also matches `errors.ErrUnsupported`. A zero `at` returns
+  `ErrInvalidDueTime`; a past `at` is due immediately.
 - `WithWorkerCount`, `WithQueueSize`, `WithRetryInterval`, `WithLogger`,
   `WithMetric`, `WithObserver`, and `WithAfterFn` configure coordination.
 - `Metric` exposes busy, submitted, success, failure, and completed counters.
@@ -31,6 +36,8 @@ maps the stable concepts new adopters need.
 - `core.DeliveryValidator` lets a worker validate each decoded task once before
   handler timeout and retry execution. Validation errors use normal classified
   backend settlement.
+- `core.DelayedWorker` lets a worker hold a task in a delay store until a due
+  time. Success is admission to the delay store, not delivery.
 
 ## Job package
 
@@ -54,12 +61,58 @@ maps the stable concepts new adopters need.
   cannot change the queued envelope.
 - `Metadata.Validate` lets adapters reject untrusted metadata before storing or
   exposing it.
-- `job.Int64`, `Float64`, `Time`, and `Bool` build pointer options.
+- `AllowOption` value methods `WithRetryCount`, `WithRetryDelay`,
+  `WithRetryFactor`, `WithRetryMin`, `WithRetryMax`, `WithJitter`,
+  `WithTimeout`, and `WithMetadata` return a copy with one field set, so
+  options chain as `job.AllowOption{}.WithRetryCount(3).WithTimeout(time.Minute)`.
+- `job.Int64`, `Float64`, `Time`, and `Bool` build pointer options. They are
+  deprecated in favor of the value methods and are removed in v3.
 - `job.DecodeE(data, maxBytes)` returns classifiable decode, size, and metadata
   errors. `Decode` remains a legacy panic wrapper.
 - `job.DefaultMaxMessageBytes` is one mebibyte and `job.MaxRetryCount` is 100.
 - `Message.Validate` checks execution metadata before enqueue or delivery.
 - `Message.SetAcknowledgement` is intended for backend implementers.
+
+## Typed jobs
+
+Package `typed` is an optional layer over byte payloads. It uses generics, not
+reflection, and keeps no global registry.
+
+- `typed.Define[T](name) Job[T]` names a job whose payload has type `T`.
+  Define it once and share it between producers and consumers.
+- `typed.Register(registry, job, handle)` adds a `func(context.Context, T)
+  error` handler to an explicit `*typed.Registry`. Blank names and nil handlers
+  return `ErrInvalidJob`; a second handler for a name returns `ErrDuplicateJob`.
+- `Registry.Handle` has the run-function signature, so pass it to
+  `queue.WithFn` or a backend's `WithRunFunc`. An unregistered name fails as a
+  malformed `management.Failure` with code `unknown_job` and is dead-lettered
+  on first delivery, so register a job in consumers before producers dispatch
+  it; an undecodable
+  envelope or payload fails as malformed with code `malformed_job`. Handler
+  errors pass through unchanged.
+- `typed.Dispatch(ctx, publisher, job, payload, options...)` encodes the payload
+  as JSON inside a `{"v":1,"job":…,"payload":…}` envelope and sets the message's
+  metadata `JobType` to the job name unless the options set one. A payload or
+  handler of the wrong type does not compile.
+- `typed.WithDelay` and `typed.DelayUntil` require a `typed.DelayedPublisher`
+  and return `queue.ErrUnsupported` otherwise. `typed.WithOptions` passes job
+  options such as retries and timeout.
+- `typed.Publisher` is satisfied by `*queue.Queue` and the Valkey Streams
+  `*valkeystream.Publisher`; both also satisfy `typed.DelayedPublisher`.
+
+## Testing helpers
+
+Package `queuetest` replaces generated mocks for code that dispatches typed jobs.
+
+- `queuetest.NewRecorder()` returns an in-memory `typed.DelayedPublisher` that
+  records each admitted message, its options, and its due time. `FailWith`
+  makes admission fail; `Reset` forgets recorded messages.
+- `AssertPushed`, `AssertPushedTimes`, `AssertNotPushed`, and
+  `AssertNothingPushed` check recorded jobs, optionally filtered by payload
+  match functions. `PushedJobs` returns the decoded payloads.
+- `queuetest.Attempt(ctx, registry, job, payload)` runs one delivery through a
+  registry. Its result reports `Retryable` or `Terminal` and offers
+  `AssertSucceeded`, `AssertRetryable`, and `AssertTerminal`.
 
 ## Backend constructors
 
@@ -93,7 +146,8 @@ Valkey Streams provides a package-owned API in `valkeystream`: `NewWorkerE`,
 `NewWorker`, `Worker`, `NewPublisherE`, `Publisher`, `Option`,
 `ConfigurationError`, and `Stats`. `Publisher.Queue` accepts the same queued
 message and job-option contract as the root queue, but never creates a consumer
-group or starts read and reclaim loops. Connection options cover address, ACL
+group or starts read and reclaim loops. `Publisher.QueueAt` and
+`Worker.QueueAt` hold a job in the stream's delay store until its due time. Connection options cover address, ACL
 authentication, database, cloned TLS configuration, client identity,
 dial/command/request/block/shutdown timeouts, and the bounded blocking pool.
 Queue options cover stream, group, consumer, hard source admission capacity,

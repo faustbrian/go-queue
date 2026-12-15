@@ -102,10 +102,8 @@ func BenchmarkRedisRetry(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		if err := q.Queue(benchmarkMessage("payload"), job.AllowOption{
-			RetryCount: job.Int64(1),
-			RetryDelay: job.Time(time.Nanosecond),
-		}); err != nil {
+		options := job.AllowOption{}.WithRetryCount(1).WithRetryDelay(time.Nanosecond)
+		if err := q.Queue(benchmarkMessage("payload"), options); err != nil {
 			b.Fatal(err)
 		}
 	}

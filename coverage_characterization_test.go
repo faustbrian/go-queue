@@ -183,7 +183,7 @@ func TestQueueRejectsUnsafeJobOptionsBeforeEnqueue(t *testing.T) {
 
 	err = q.QueueTask(
 		func(context.Context) error { return nil },
-		job.AllowOption{RetryCount: job.Int64(job.MaxRetryCount + 1)},
+		job.AllowOption{}.WithRetryCount(job.MaxRetryCount+1),
 	)
 
 	assert.ErrorIs(t, err, job.ErrInvalidMessage)
@@ -229,7 +229,7 @@ func TestShutdownDuringHandlerReturnsDeadlineWhenHandlerIgnoresCancellation(t *t
 			time.Sleep(20 * time.Millisecond)
 			return nil
 		},
-		job.AllowOption{Timeout: job.Time(time.Millisecond)},
+		job.AllowOption{}.WithTimeout(time.Millisecond),
 	)
 
 	assert.ErrorIs(t, q.handle(&message), context.DeadlineExceeded)

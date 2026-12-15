@@ -26,7 +26,7 @@ func TestPublisherQueuesWithoutCreatingConsumerGroup(t *testing.T) {
 	assert.Equal(t, "scheduled-jobs", publisher.QueueName())
 	require.NoError(t, publisher.Queue(
 		rawMessage("payload"),
-		job.AllowOption{Timeout: job.Time(time.Minute)},
+		job.AllowOption{}.WithTimeout(time.Minute),
 	))
 
 	entries, err := server.Stream("scheduled-jobs")
@@ -69,7 +69,7 @@ func TestPublisherRejectsInvalidMessagesAndHonorsCapacity(t *testing.T) {
 	assert.Error(t, publisher.Queue(nil))
 	assert.ErrorIs(t, publisher.Queue(
 		rawMessage("invalid"),
-		job.AllowOption{Timeout: job.Time(0)},
+		job.AllowOption{}.WithTimeout(0),
 	), job.ErrInvalidMessage)
 	require.NoError(t, publisher.Queue(rawMessage("first")))
 	assert.ErrorIs(t, publisher.Queue(rawMessage("second")), queue.ErrMaxCapacity)

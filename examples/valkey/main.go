@@ -67,10 +67,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err = publisher.Queue(order("order-42"), job.AllowOption{
-		RetryCount: job.Int64(3), RetryDelay: job.Time(250 * time.Millisecond),
-		Timeout: job.Time(10 * time.Second),
-	}); err != nil {
+	options := job.AllowOption{}.
+		WithRetryCount(3).
+		WithRetryDelay(250 * time.Millisecond).
+		WithTimeout(10 * time.Second)
+	if err = publisher.Queue(order("order-42"), options); err != nil {
 		log.Printf("enqueue: %v", err)
 	}
 	if err = publisher.Shutdown(); err != nil {

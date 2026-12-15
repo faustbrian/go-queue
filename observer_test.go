@@ -86,7 +86,7 @@ func TestObserverReceivesRetryAndFailure(t *testing.T) {
 	q.Start()
 	require.NoError(t, q.QueueTask(
 		func(context.Context) error { return errors.New("fail") },
-		job.AllowOption{RetryCount: job.Int64(1), RetryDelay: job.Time(time.Millisecond)},
+		job.AllowOption{}.WithRetryCount(1).WithRetryDelay(time.Millisecond),
 	))
 	require.Eventually(t, func() bool {
 		select {

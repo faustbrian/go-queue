@@ -1,6 +1,9 @@
 package queue
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	// ErrNoTaskInQueue is returned by Worker.Request() when the queue is currently empty.
@@ -30,4 +33,12 @@ var (
 	// ErrWorkerShutdownPanic reports a recovered concrete worker shutdown panic
 	// without exposing or retaining its arbitrary panic value.
 	ErrWorkerShutdownPanic = errors.New("golang-queue: worker shutdown panic")
+
+	// ErrUnsupported reports an operation the selected worker or publisher
+	// cannot perform, such as delayed dispatch on a backend without a delay
+	// store. It also matches errors.ErrUnsupported.
+	ErrUnsupported = fmt.Errorf("golang-queue: %w", errors.ErrUnsupported)
+
+	// ErrInvalidDueTime reports a delayed dispatch without a due time.
+	ErrInvalidDueTime = errors.New("golang-queue: due time is required")
 )

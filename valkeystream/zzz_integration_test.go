@@ -640,9 +640,8 @@ func TestValkey9HandlerRetryAndPanicRecovery(t *testing.T) {
 		)
 		require.NoError(t, err)
 		q.Start()
-		require.NoError(t, q.Queue(integrationMessage("retry"), job.AllowOption{
-			RetryCount: job.Int64(2), RetryDelay: job.Time(time.Millisecond),
-		}))
+		retry := job.AllowOption{}.WithRetryCount(2).WithRetryDelay(time.Millisecond)
+		require.NoError(t, q.Queue(integrationMessage("retry"), retry))
 		require.Eventually(t, func() bool { return q.SuccessTasks() == 1 }, 5*time.Second, time.Millisecond)
 		assert.Equal(t, int64(3), attempts.Load())
 		q.Release()

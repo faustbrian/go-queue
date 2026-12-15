@@ -140,7 +140,7 @@ func TestJobReachTimeout(t *testing.T) {
 		WithWorkerCount(2),
 	)
 	assert.NoError(t, err)
-	assert.NoError(t, q.Queue(m, job.AllowOption{Timeout: job.Time(30 * time.Millisecond)}))
+	assert.NoError(t, q.Queue(m, job.AllowOption{}.WithTimeout(30*time.Millisecond)))
 	q.Start()
 	waitForRingSignal(t, started)
 	assert.ErrorIs(t, <-deadline, context.DeadlineExceeded)
@@ -167,8 +167,8 @@ func TestCancelJobAfterShutdown(t *testing.T) {
 		WithWorkerCount(2),
 	)
 	assert.NoError(t, err)
-	assert.NoError(t, q.Queue(m, job.AllowOption{Timeout: job.Time(time.Minute)}))
-	assert.NoError(t, q.Queue(m, job.AllowOption{Timeout: job.Time(time.Minute)}))
+	assert.NoError(t, q.Queue(m, job.AllowOption{}.WithTimeout(time.Minute)))
+	assert.NoError(t, q.Queue(m, job.AllowOption{}.WithTimeout(time.Minute)))
 	q.Start()
 	waitForRingSignal(t, started)
 	waitForRingSignal(t, started)
@@ -461,10 +461,7 @@ func TestRetryCountWithNewMessage(t *testing.T) {
 
 	assert.NoError(t, q.Queue(
 		m,
-		job.AllowOption{
-			RetryCount: job.Int64(3),
-			RetryDelay: job.Time(50 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(3).WithRetryDelay(50*time.Millisecond),
 	))
 	assert.Len(t, messages, 0)
 	q.Start()
@@ -499,9 +496,7 @@ func TestRetryCountWithNewTask(t *testing.T) {
 			messages <- "foobar"
 			return nil
 		},
-		job.AllowOption{
-			RetryCount: job.Int64(3),
-		},
+		job.AllowOption{}.WithRetryCount(3),
 	))
 	assert.Len(t, messages, 0)
 	q.Start()
@@ -536,10 +531,7 @@ func TestCancelRetryCountWithNewTask(t *testing.T) {
 			messages <- "foobar"
 			return nil
 		},
-		job.AllowOption{
-			RetryCount: job.Int64(3),
-			RetryDelay: job.Time(100 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(3).WithRetryDelay(100*time.Millisecond),
 	))
 	assert.Len(t, messages, 0)
 	q.Start()
@@ -581,10 +573,7 @@ func TestCancelRetryCountWithNewMessage(t *testing.T) {
 
 	assert.NoError(t, q.Queue(
 		m,
-		job.AllowOption{
-			RetryCount: job.Int64(3),
-			RetryDelay: job.Time(100 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(3).WithRetryDelay(100*time.Millisecond),
 	))
 	assert.Len(t, messages, 0)
 	q.Start()

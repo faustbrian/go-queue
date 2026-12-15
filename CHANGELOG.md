@@ -3,6 +3,43 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## Unreleased
+
+### Added
+
+- Package `typed` adds typed jobs over JSON. `typed.Define[T](name)` names a
+  job, `typed.Register` adds a handler to an explicit `typed.Registry`, whose
+  `Handle` method is the run function, and `typed.Dispatch` encodes and admits
+  a payload. A payload or handler of the wrong type does not compile. An
+  unregistered job or undecodable payload fails as malformed with code
+  `unknown_job` or `malformed_job` and is not retried, so consumers must
+  register a job before producers dispatch it.
+- Package `queuetest` adds `Recorder`, an in-memory publisher, with
+  `AssertPushed`, `AssertPushedTimes`, `AssertNotPushed` and
+  `AssertNothingPushed`, and `Attempt`, which runs one delivery through a
+  registry and reports whether its failure is retryable or terminal. Tests no
+  longer need generated mocks to check dispatched jobs.
+- Delayed dispatch. `typed.WithDelay` and `typed.DelayUntil`,
+  `Queue.QueueAt`, and `QueueAt` on the Redis Streams worker and the Valkey
+  Streams worker and publisher hold a job in a sorted set next to the stream
+  until its due time. Workers of the stream move due jobs into it about once a
+  second. Other backends return the new `ErrUnsupported`, which matches
+  `errors.ErrUnsupported`; a zero due time returns `ErrInvalidDueTime`.
+  `core.DelayedWorker` is the worker extension behind it.
+- `job.AllowOption` value methods `WithRetryCount`, `WithRetryDelay`,
+  `WithRetryFactor`, `WithRetryMin`, `WithRetryMax`, `WithJitter`,
+  `WithTimeout` and `WithMetadata` build per-message options without pointer
+  helpers.
+- Every cookbook recipe has a snippet that is compiled and, where it needs no
+  server, run as an example or test.
+
+### Deprecated
+
+- `job.Int64`, `job.Float64`, `job.Time` and `job.Bool`. Use the
+  `job.AllowOption` value methods instead, for example replace
+  `job.AllowOption{RetryCount: job.Int64(3)}` with
+  `job.AllowOption{}.WithRetryCount(3)`. The helpers are removed in v3.
+
 ## 2.1.0 - 2026-12-05
 
 ### Changed

@@ -40,12 +40,11 @@ func newDefaultOptions() Options {
 // All fields are pointers to distinguish between "not set" and "set to zero value".
 // This allows partial configuration while keeping unspecified fields at their defaults.
 //
-// Example usage:
+// Build one with the value-typed methods instead of the pointer helpers:
 //
-//	opts := AllowOption{
-//	    RetryCount: job.Int64(3),        // Retry failed jobs up to 3 times
-//	    Timeout:    job.Time(5 * time.Minute), // 5 minute timeout
-//	}
+//	opts := job.AllowOption{}.
+//	    WithRetryCount(3).          // Retry failed jobs up to 3 times
+//	    WithTimeout(5 * time.Minute) // 5 minute timeout
 //	q.QueueTask(myTask, opts)
 type AllowOption struct {
 	// RetryCount is additional attempts; nil selects zero.
@@ -64,6 +63,56 @@ type AllowOption struct {
 	Timeout *time.Duration // Job execution timeout (nil uses default: 60 minutes)
 	// Metadata is cloned from the first option; nil means no operational identity.
 	Metadata *Metadata // Optional bounded identity propagated to operational records
+}
+
+// WithRetryCount returns a copy of o with RetryCount set to count.
+func (o AllowOption) WithRetryCount(count int64) AllowOption {
+	o.RetryCount = &count
+	return o
+}
+
+// WithRetryDelay returns a copy of o with a fixed delay between retries. A zero
+// delay selects exponential backoff.
+func (o AllowOption) WithRetryDelay(delay time.Duration) AllowOption {
+	o.RetryDelay = &delay
+	return o
+}
+
+// WithRetryFactor returns a copy of o with the backoff multiplier set to factor.
+func (o AllowOption) WithRetryFactor(factor float64) AllowOption {
+	o.RetryFactor = &factor
+	return o
+}
+
+// WithRetryMin returns a copy of o with the initial backoff delay set to delay.
+func (o AllowOption) WithRetryMin(delay time.Duration) AllowOption {
+	o.RetryMin = &delay
+	return o
+}
+
+// WithRetryMax returns a copy of o with the backoff cap set to delay.
+func (o AllowOption) WithRetryMax(delay time.Duration) AllowOption {
+	o.RetryMax = &delay
+	return o
+}
+
+// WithJitter returns a copy of o with randomized backoff enabled or disabled.
+func (o AllowOption) WithJitter(enabled bool) AllowOption {
+	o.Jitter = &enabled
+	return o
+}
+
+// WithTimeout returns a copy of o with the total execution budget set to timeout.
+func (o AllowOption) WithTimeout(timeout time.Duration) AllowOption {
+	o.Timeout = &timeout
+	return o
+}
+
+// WithMetadata returns a copy of o carrying a copy of metadata. NewOptions
+// clones it again, so later changes to metadata do not reach queued work.
+func (o AllowOption) WithMetadata(metadata Metadata) AllowOption {
+	o.Metadata = &metadata
+	return o
 }
 
 // NewOptions overlays defaults with only the first AllowOption; later values
@@ -113,6 +162,9 @@ func NewOptions(opts ...AllowOption) Options {
 // Example:
 //
 //	opts := AllowOption{RetryCount: job.Int64(3)}
+//
+// Deprecated: Use the AllowOption WithRetryCount method, which takes the value
+// directly. Int64 remains for compatibility and is removed in v3.
 func Int64(val int64) *int64 {
 	return &val
 }
@@ -123,6 +175,9 @@ func Int64(val int64) *int64 {
 // Example:
 //
 //	opts := AllowOption{RetryFactor: job.Float64(1.5)}
+//
+// Deprecated: Use the AllowOption WithRetryFactor method, which takes the value
+// directly. Float64 remains for compatibility and is removed in v3.
 func Float64(val float64) *float64 {
 	return &val
 }
@@ -136,6 +191,9 @@ func Float64(val float64) *float64 {
 //	    Timeout:    job.Time(5 * time.Minute),
 //	    RetryDelay: job.Time(2 * time.Second),
 //	}
+//
+// Deprecated: Use the AllowOption WithTimeout, WithRetryDelay, WithRetryMin
+// or WithRetryMax method, which takes the value directly. Time remains for compatibility and is removed in v3.
 func Time(v time.Duration) *time.Duration {
 	return &v
 }
@@ -146,6 +204,9 @@ func Time(v time.Duration) *time.Duration {
 // Example:
 //
 //	opts := AllowOption{Jitter: job.Bool(true)}
+//
+// Deprecated: Use the AllowOption WithJitter method, which takes the value
+// directly. Bool remains for compatibility and is removed in v3.
 func Bool(val bool) *bool {
 	return &val
 }

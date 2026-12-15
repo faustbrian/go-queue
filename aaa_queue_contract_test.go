@@ -413,7 +413,7 @@ func TestQueuePropagatesHandlerPanicWithinTaskTimeout(t *testing.T) {
 	}
 	message := job.NewTask(
 		func(context.Context) error { panic("handler panic") },
-		job.AllowOption{Timeout: job.Time(100 * time.Millisecond)},
+		job.AllowOption{}.WithTimeout(100*time.Millisecond),
 	)
 
 	var panicValue any
@@ -434,11 +434,7 @@ func TestQueueStopsRetryingWhenBudgetIsExhausted(t *testing.T) {
 			attempts.Add(1)
 			return handlerErr
 		},
-		job.AllowOption{
-			RetryCount: job.Int64(0),
-			RetryDelay: job.Time(time.Nanosecond),
-			Timeout:    job.Time(100 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(0).WithRetryDelay(time.Nanosecond).WithTimeout(100*time.Millisecond),
 	)
 	queue, err := NewQueue(WithWorker(NewRing()), WithLogger(NewEmptyLogger()))
 	if err != nil {
@@ -460,10 +456,7 @@ func TestQueueStopsAfterSuccessfulAttempt(t *testing.T) {
 			attempts.Add(1)
 			return nil
 		},
-		job.AllowOption{
-			RetryCount: job.Int64(1),
-			Timeout:    job.Time(100 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(1).WithTimeout(100*time.Millisecond),
 	)
 	queue, err := NewQueue(WithWorker(NewRing()), WithLogger(NewEmptyLogger()))
 	if err != nil {
@@ -486,11 +479,7 @@ func TestQueueDecrementsRetryBudget(t *testing.T) {
 			attempts.Add(1)
 			return handlerErr
 		},
-		job.AllowOption{
-			RetryCount: job.Int64(1),
-			RetryDelay: job.Time(time.Nanosecond),
-			Timeout:    job.Time(100 * time.Millisecond),
-		},
+		job.AllowOption{}.WithRetryCount(1).WithRetryDelay(time.Nanosecond).WithTimeout(100*time.Millisecond),
 	)
 	queue, err := NewQueue(WithWorker(NewRing()), WithLogger(NewEmptyLogger()))
 	if err != nil {

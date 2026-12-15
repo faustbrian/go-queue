@@ -6,6 +6,7 @@ package core
 
 import (
 	"context"
+	"time"
 )
 
 // Worker represents an interface for a worker that processes tasks.
@@ -80,4 +81,16 @@ type Acknowledger interface {
 type FailureAcknowledger interface {
 	// NackFailure receives the final error to select backend settlement policy.
 	NackFailure(error) error
+}
+
+// DelayedWorker is an additive worker extension for backends that hold a task
+// in a delay store and make it deliverable at or after a due time. Success is
+// admission to the delay store; delivery happens once a worker of the same
+// stream moves the task to the stream after the due time. A due time in the
+// past makes the task deliverable at the next move. Workers without this
+// extension cannot delay work, and the queue reports that as ErrUnsupported.
+type DelayedWorker interface {
+	// QueueAt admits task for delivery no earlier than at. It honors ctx for
+	// the admission command only.
+	QueueAt(ctx context.Context, task TaskMessage, at time.Time) error
 }

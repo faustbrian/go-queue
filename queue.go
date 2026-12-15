@@ -284,6 +284,46 @@ func (q *Queue) QueueTask(task job.TaskFunc, opts ...job.AllowOption) error {
 	return q.queue(&data)
 }
 
+// QueueAt admits message for delivery no earlier than at when the worker
+// implements core.DelayedWorker, and returns ErrUnsupported otherwise. It
+// applies only the first job option and validates like Queue. Success is
+// admission to the backend delay store; ctx bounds that admission only. A
+// zero at returns ErrInvalidDueTime, and a past at is due immediately.
+func (q *Queue) QueueAt(
+	ctx context.Context,
+	message core.QueuedMessage,
+	at time.Time,
+	opts ...job.AllowOption,
+) error {
+	if ctx == nil {
+		return context.Canceled
+	}
+	if at.IsZero() {
+		return ErrInvalidDueTime
+	}
+	delayed, ok := q.worker.(core.DelayedWorker)
+	if !ok {
+		return ErrUnsupported
+	}
+	if !q.beginAdmission() {
+		return ErrQueueShutdown
+	}
+	defer q.endAdmission()
+	data := job.NewMessage(message, opts...)
+	if err := data.Validate(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := delayed.QueueAt(ctx, &data, at); err != nil {
+		return err
+	}
+	q.safeMetricUpdate("increment submitted task count", q.metric.IncSubmittedTask)
+	q.observe(Event{Kind: EventEnqueued})
+	return nil
+}
+
 // queue is an internal helper to enqueue a job.Message into the worker.
 // It increments the submitted task metric and notifies workers if possible.
 func (q *Queue) queue(m *job.Message) error {
