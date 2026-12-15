@@ -65,6 +65,7 @@ this AMQP job adapter. No backend provides exactly-once application effects.
 | Import below `github.com/faustbrian/go-queue` | Responsibility | Release ownership |
 | --- | --- | --- |
 | root, `core`, `job` | Coordination, worker contracts, job envelopes | Root module |
+| `typed`, `queuetest` | Optional typed jobs over JSON, delayed dispatch, and test recorder | Root module |
 | `redisdb`, `adapters/redisstream`, `valkeystream`, `nats`, `nsq` | Explicit native backends | Root module |
 | `management`, `managementhttp` | Capability-negotiated worker status and control | Root module |
 | [`adapters/rabbitmq`](adapters/rabbitmq/README.md) | AMQP job integration over `go-rabbitmq-queues` | Independent nested module |

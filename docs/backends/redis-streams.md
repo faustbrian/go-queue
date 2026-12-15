@@ -113,3 +113,24 @@ pass it to the root queue with `queue.WithWorkerLifecycle`. Supply that root
 queue, not the Redis client, as the `managementhttp` status provider and
 controller. Redis Streams owns the native measurements; the root queue owns
 pause, resume, drain, and terminate admission semantics.
+
+## Delayed dispatch
+
+`Worker.QueueAt(ctx, task, at)` holds a job in a sorted set next to the stream
+until its due time; `Queue.QueueAt` and `typed.Dispatch` with `typed.WithDelay`
+or `typed.DelayUntil` use it. The set is named `{<stream>}:delayed`, or
+`<stream>:delayed` when the stream name already has a hash tag, so it shares
+the stream's cluster hash slot. Its score is the due time in Unix milliseconds.
+
+Every worker of the stream moves due jobs into the stream about once a second,
+in batches of 100, with one atomic script that appends each job and removes it
+from the set, so concurrent workers never append a job twice. A job is
+therefore delivered at or after its due time, normally within a second plus
+the read block time. The due time is compared with the moving worker's clock,
+so keep producer and worker clocks synchronized. A delayed job waits until a
+worker of its stream runs.
+
+A positive `WithMaxLength` bounds both the number of waiting jobs, where a full
+set returns `ErrMaxCapacity` at admission, and the stream, where a full stream
+leaves due jobs waiting until it has room. Delayed jobs are not visible in
+`Stats` until they are moved.

@@ -23,6 +23,7 @@ import (
 
 var _ core.Worker = (*Worker)(nil)
 var _ core.WorkerMetadata = (*Worker)(nil)
+var _ core.DelayedWorker = (*Worker)(nil)
 
 const (
 	streamBodyField               = "body"
@@ -112,6 +113,7 @@ type Worker struct {
 	readPending       func(context.Context, *redis.XPendingExtArgs) ([]redis.XPendingExt, error)
 	readRange         func(context.Context, string, string, string, int64) ([]redis.XMessage, error)
 	autoClaim         func(context.Context, *redis.XAutoClaimArgs) ([]redis.XMessage, string, error)
+	moveDueDelayed    func(context.Context, time.Time) (int64, error)
 	readContext       context.Context
 	cancelRead        context.CancelFunc
 	tasks             chan redis.XMessage
@@ -227,6 +229,7 @@ func NewWorkerE(opts ...Option) (*Worker, error) {
 	) ([]redis.XMessage, string, error) {
 		return w.rdb.XAutoClaim(ctx, args).Result()
 	}
+	w.moveDueDelayed = w.moveDue
 
 	return w, nil
 }
@@ -301,6 +304,7 @@ func (w *Worker) fetchTask() {
 
 	reclaimCursor := "0-0"
 	nextReclaim := time.Time{}
+	nextMove := time.Time{}
 	for {
 		select {
 		case <-w.stop:
@@ -339,6 +343,10 @@ func (w *Worker) fetchTask() {
 					}
 				}
 			}
+		}
+		if w.moveDueDelayed != nil && !time.Now().Before(nextMove) {
+			w.moveDueDelayedEntries(ctx)
+			nextMove = time.Now().Add(streamqueue.DelayedPollInterval)
 		}
 		blockTime := w.opts.blockTime
 		if blockTime <= 0 {
@@ -418,6 +426,81 @@ func (w *Worker) queue(body string) error {
 		return queue.ErrMaxCapacity
 	}
 	return nil
+}
+
+// QueueAt holds task in the stream's delay store until at, then a worker of
+// the stream appends it for delivery. It encodes synchronously, bounds the
+// admission command by ctx and the configured command timeout, and returns
+// ErrMaxCapacity when the configured maximum length of waiting entries is
+// reached. Delivery happens at or after at, normally within about a second,
+// compared against the clock of the worker that moves it.
+func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Time) error {
+	if atomic.LoadInt32(&w.stopFlag) == 1 {
+		return queue.ErrQueueShutdown
+	}
+	if ctx == nil {
+		return context.Canceled
+	}
+	if task == nil {
+		return errors.New("redisstream: task is required")
+	}
+	if at.IsZero() {
+		return queue.ErrInvalidDueTime
+	}
+	member, err := streamqueue.DelayedMember(task.Bytes())
+	if err != nil {
+		return safeerr.Wrap("redisstream: create delayed entry identifier", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, w.opts.commandTimeout)
+	defer cancel()
+	outcome, err := w.rdb.Eval(
+		ctx, streamqueue.ScheduleDelayedScript,
+		[]string{streamqueue.DelayedKey(w.opts.streamName)},
+		w.opts.maxLength, streamqueue.DelayedScore(at), member,
+	).Text()
+	if err != nil {
+		return safeerr.Wrap("redisstream: schedule delayed entry", err)
+	}
+	if outcome == "capacity" {
+		return queue.ErrMaxCapacity
+	}
+	return nil
+}
+
+func (w *Worker) moveDue(ctx context.Context, now time.Time) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, w.opts.commandTimeout)
+	defer cancel()
+	return w.rdb.Eval(
+		ctx, streamqueue.MoveDueDelayedScript,
+		[]string{streamqueue.DelayedKey(w.opts.streamName), w.opts.streamName},
+		streamqueue.DelayedScore(now), streamqueue.DelayedMoveBatchSize, w.opts.maxLength,
+	).Int64()
+}
+
+// moveDueDelayedEntries appends every due delayed entry, one bounded batch at
+// a time, and logs a failure unless the worker is stopping.
+func (w *Worker) moveDueDelayedEntries(ctx context.Context) {
+	now := time.Now
+	if w.now != nil {
+		now = w.now
+	}
+	for {
+		select {
+		case <-w.stop:
+			return
+		default:
+		}
+		moved, err := w.moveDueDelayed(ctx, now())
+		if err != nil {
+			if ctx.Err() == nil {
+				w.opts.logger.Errorf("error while moving due delayed Redis stream entries: %v", err)
+			}
+			return
+		}
+		if moved < streamqueue.DelayedMoveBatchSize {
+			return
+		}
+	}
 }
 
 // Queue synchronously encodes and appends through a source-capacity Lua check

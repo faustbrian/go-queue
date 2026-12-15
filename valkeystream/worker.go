@@ -19,6 +19,14 @@ import (
 
 var _ core.Worker = (*Worker)(nil)
 var _ core.WorkerMetadata = (*Worker)(nil)
+var _ core.DelayedWorker = (*Worker)(nil)
+
+// delayedTransport is the delay store of a transport that supports delayed
+// dispatch. Transports without it make QueueAt return ErrUnsupported.
+type delayedTransport interface {
+	ScheduleDelayed(ctx context.Context, stream string, maxLength int64, at time.Time, body []byte) error
+	MoveDueDelayed(ctx context.Context, stream string, maxLength int64, now time.Time) (int64, error)
+}
 
 var newValkeyClient = valkey.NewClient
 
@@ -133,6 +141,10 @@ func newWorkerForTransport(opts options, transport streamqueue.Transport) *Worke
 	worker.wait.Add(2)
 	go worker.readLoop()
 	go worker.reclaimLoop()
+	if delayed, ok := transport.(delayedTransport); ok {
+		worker.wait.Add(1)
+		go worker.moveDelayedLoop(delayed)
+	}
 	go func() {
 		worker.wait.Wait()
 		close(worker.tasks)
@@ -165,6 +177,44 @@ func (w *Worker) Queue(task core.TaskMessage) error {
 		w.metrics.enqueued.Add(1)
 	}
 	return err
+}
+
+// QueueAt holds task in the stream's delay store until at, then a worker of
+// the stream appends it for delivery. The admission command is bounded by ctx
+// and the configured command timeout. It returns ErrMaxCapacity when the
+// configured maximum length of waiting entries is reached. Delivery happens at
+// or after at, normally within about a second, compared against the clock of
+// the worker that moves it.
+func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Time) error {
+	if w.stopped.Load() {
+		return queue.ErrQueueShutdown
+	}
+	if task == nil {
+		return errors.New("valkeystream: task is required")
+	}
+	err := scheduleDelayed(ctx, w.transport, w.opts, at, task.Bytes())
+	if err == nil {
+		w.metrics.enqueued.Add(1)
+	}
+	return err
+}
+
+func scheduleDelayed(
+	ctx context.Context, transport streamqueue.Transport, opts options, at time.Time, body []byte,
+) error {
+	if ctx == nil {
+		return context.Canceled
+	}
+	if at.IsZero() {
+		return queue.ErrInvalidDueTime
+	}
+	delayed, ok := transport.(delayedTransport)
+	if !ok {
+		return queue.ErrUnsupported
+	}
+	ctx, cancel := context.WithTimeout(ctx, opts.commandTimeout)
+	defer cancel()
+	return delayed.ScheduleDelayed(ctx, opts.stream, opts.maxLength, at, body)
 }
 
 // Stats returns an honest consumer-group snapshot and this worker's monotonic
@@ -297,6 +347,43 @@ func (w *Worker) reclaimLoop() {
 					}
 				}
 			}
+		}
+	}
+}
+
+// moveDelayedLoop appends due delayed entries to the stream every poll
+// interval, one bounded batch at a time, until the worker stops.
+func (w *Worker) moveDelayedLoop(delayed delayedTransport) {
+	defer w.wait.Done()
+	interval := w.opts.delayedPollInterval
+	if interval <= 0 {
+		interval = streamqueue.DelayedPollInterval
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		w.moveDueDelayed(delayed)
+		select {
+		case <-w.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (w *Worker) moveDueDelayed(delayed delayedTransport) {
+	for w.ctx.Err() == nil {
+		ctx, cancel := context.WithTimeout(w.ctx, w.opts.commandTimeout)
+		moved, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength, w.now())
+		cancel()
+		if err != nil {
+			if w.ctx.Err() == nil {
+				w.opts.logger.Error("valkeystream: move due delayed entries failed")
+			}
+			return
+		}
+		if moved < streamqueue.DelayedMoveBatchSize {
+			return
 		}
 	}
 }

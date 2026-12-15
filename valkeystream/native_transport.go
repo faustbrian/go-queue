@@ -343,6 +343,49 @@ func (t *nativeTransport) Add(ctx context.Context, request streamqueue.AddReques
 	return id, nil
 }
 
+// ScheduleDelayed adds body to the stream's delay store with due time at.
+func (t *nativeTransport) ScheduleDelayed(
+	ctx context.Context, stream string, maxLength int64, at time.Time, body []byte,
+) error {
+	request := streamqueue.AddRequest{Stream: stream, MaxLength: maxLength, Body: body}
+	if err := request.Validate(t.maxPayloadBytes); err != nil {
+		return err
+	}
+	member, err := streamqueue.DelayedMember(body)
+	if err != nil {
+		return safeerr.Wrap("valkeystream: create delayed entry identifier", err)
+	}
+	cmd := t.client.B().Eval().Script(streamqueue.ScheduleDelayedScript).Numkeys(1).
+		Key(streamqueue.DelayedKey(stream)).
+		Arg(strconv.FormatInt(maxLength, 10), streamqueue.DelayedScore(at), member).Build()
+	outcome, err := t.client.Do(ctx, cmd).ToString()
+	if err != nil {
+		return safeerr.Wrap("valkeystream: schedule delayed entry", err)
+	}
+	if outcome == "capacity" {
+		return queue.ErrMaxCapacity
+	}
+	return nil
+}
+
+// MoveDueDelayed appends up to one batch of entries due at now to stream.
+func (t *nativeTransport) MoveDueDelayed(
+	ctx context.Context, stream string, maxLength int64, now time.Time,
+) (int64, error) {
+	cmd := t.client.B().Eval().Script(streamqueue.MoveDueDelayedScript).Numkeys(2).
+		Key(streamqueue.DelayedKey(stream), stream).
+		Arg(
+			streamqueue.DelayedScore(now),
+			strconv.FormatInt(streamqueue.DelayedMoveBatchSize, 10),
+			strconv.FormatInt(maxLength, 10),
+		).Build()
+	moved, err := t.client.Do(ctx, cmd).ToInt64()
+	if err != nil {
+		return 0, safeerr.Wrap("valkeystream: move due delayed entries", err)
+	}
+	return moved, nil
+}
+
 func (t *nativeTransport) Read(
 	ctx context.Context, request streamqueue.ReadRequest,
 ) ([]streamqueue.Delivery, error) {

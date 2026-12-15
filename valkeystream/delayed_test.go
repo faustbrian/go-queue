@@ -1,0 +1,173 @@
+package valkeystream
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	queue "github.com/faustbrian/go-queue/v2"
+	"github.com/faustbrian/go-queue/v2/core"
+	"github.com/faustbrian/go-queue/v2/internal/streamqueue"
+	"github.com/faustbrian/go-queue/v2/job"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	valkey "github.com/valkey-io/valkey-go"
+)
+
+var _ core.DelayedWorker = (*Worker)(nil)
+
+// newMiniredisDelayedWorker builds a worker over the native transport with a
+// short delay poll interval, which only tests can select.
+func newMiniredisDelayedWorker(t *testing.T, server *miniredis.Miniredis) *Worker {
+	t.Helper()
+	opts, err := newOptions(
+		WithAddress(server.Addr()), WithStreamName("jobs"), WithGroup("workers"),
+		WithConsumer("worker-1"), WithBlockTime(10*time.Millisecond),
+		WithRequestTimeout(50*time.Millisecond), WithReclaim(time.Hour, time.Hour, 1),
+		WithLogger(queue.NewEmptyLogger()),
+	)
+	require.NoError(t, err)
+	opts.delayedPollInterval = 10 * time.Millisecond
+	client, err := valkey.NewClient(nativeClientOptions(opts))
+	require.NoError(t, err)
+	transport := newNativeTransport(client, opts.maxLength, job.DefaultMaxMessageBytes)
+	require.NoError(t, transport.EnsureGroup(t.Context(), opts.stream, opts.group))
+	worker := newWorkerForTransport(opts, transport)
+	t.Cleanup(func() { _ = worker.Shutdown() })
+	return worker
+}
+
+func TestValkeyWorkerHoldsDelayedTaskUntilDueTime(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker := newMiniredisDelayedWorker(t, server)
+	message := job.NewMessage(rawMessage("later"))
+	due := time.Now().Add(300 * time.Millisecond)
+
+	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
+
+	for time.Until(due) > 100*time.Millisecond {
+		_, err := worker.Request()
+		require.ErrorIs(t, err, queue.ErrNoTaskInQueue, "task delivered before its due time")
+	}
+	var delivery core.TaskMessage
+	require.Eventually(t, func() bool {
+		var err error
+		delivery, err = worker.Request()
+		return err == nil
+	}, 5*time.Second, time.Millisecond)
+	assert.False(t, time.Now().Before(due), "task delivered before its due time")
+	assert.Equal(t, []byte("later"), delivery.Payload())
+	stats, err := worker.Stats(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), stats.Enqueued)
+}
+
+func TestValkeyPublisherQueueAtStoresEncodedJobInDelayStore(t *testing.T) {
+	server := miniredis.RunT(t)
+	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("jobs"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = publisher.Shutdown() })
+	due := time.Date(2030, time.May, 6, 7, 8, 9, 0, time.UTC)
+
+	require.NoError(t, publisher.QueueAt(
+		t.Context(), rawMessage("payload"), due, job.AllowOption{}.WithTimeout(time.Minute),
+	))
+
+	assert.False(t, server.Exists("jobs"), "a delayed job must not reach the stream early")
+	members, err := server.ZMembers(streamqueue.DelayedKey("jobs"))
+	require.NoError(t, err)
+	require.Len(t, members, 1)
+	score, err := server.ZScore(streamqueue.DelayedKey("jobs"), members[0])
+	require.NoError(t, err)
+	assert.Equal(t, float64(due.UnixMilli()), score)
+	_, body, ok := strings.Cut(members[0], ":")
+	require.True(t, ok)
+	queued, err := job.DecodeE([]byte(body), job.DefaultMaxMessageBytes)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("payload"), queued.Payload())
+	assert.Equal(t, time.Minute, queued.Timeout)
+}
+
+func TestValkeyPublisherQueueAtRejectsInvalidAdmission(t *testing.T) {
+	server := miniredis.RunT(t)
+	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("jobs"), WithMaxLength(1))
+	require.NoError(t, err)
+
+	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Time{}), queue.ErrInvalidDueTime)
+	assert.ErrorIs(t, publisher.QueueAt(nil, rawMessage("x"), time.Now()), context.Canceled) //nolint:staticcheck // nil ctx is a tested input.
+	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now(),
+		job.AllowOption{}.WithRetryCount(-1)), job.ErrInvalidMessage)
+	assert.EqualError(t, publisher.QueueAt(t.Context(), nil, time.Now()), "valkeystream: queued message is required")
+	require.NoError(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()))
+	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()), queue.ErrMaxCapacity)
+	require.NoError(t, publisher.Shutdown())
+	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()), queue.ErrQueueShutdown)
+}
+
+func TestValkeyWorkerQueueAtRequiresDelayStore(t *testing.T) {
+	worker := newWorkerForTransport(defaultWorkerOptions(t), newFakeTransport(streamqueue.Delivery{}))
+	t.Cleanup(func() { _ = worker.Shutdown() })
+	message := job.NewMessage(rawMessage("later"))
+
+	assert.ErrorIs(t, worker.QueueAt(t.Context(), &message, time.Now()), queue.ErrUnsupported)
+	assert.EqualError(t, worker.QueueAt(t.Context(), nil, time.Now()), "valkeystream: task is required")
+	require.NoError(t, worker.Shutdown())
+	assert.ErrorIs(t, worker.QueueAt(t.Context(), &message, time.Now()), queue.ErrQueueShutdown)
+	stats := worker.metrics.enqueued.Load()
+	assert.Zero(t, stats)
+}
+
+type fakeDelayedTransport struct {
+	*fakeTransport
+	mu    sync.Mutex
+	moves []int64
+	calls int
+}
+
+func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, time.Time, []byte) error {
+	return nil
+}
+
+func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64, time.Time) (int64, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.calls++
+	if len(t.moves) == 0 {
+		return 0, errors.New("move failed")
+	}
+	moved := t.moves[0]
+	t.moves = t.moves[1:]
+	return moved, nil
+}
+
+func (t *fakeDelayedTransport) callCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.calls
+}
+
+func TestValkeyMoveDueDelayedDrainsFullBatchesAndLogsFailures(t *testing.T) {
+	logger := &countingLogger{}
+	opts := defaultWorkerOptions(t)
+	opts.logger = logger
+	opts.delayedPollInterval = time.Hour
+	transport := &fakeDelayedTransport{
+		fakeTransport: newFakeTransport(streamqueue.Delivery{}),
+		moves:         []int64{streamqueue.DelayedMoveBatchSize, streamqueue.DelayedMoveBatchSize, 3},
+	}
+
+	worker := newWorkerForTransport(opts, transport)
+	t.Cleanup(func() { _ = worker.Shutdown() })
+
+	require.Eventually(t, func() bool { return transport.callCount() == 3 }, 5*time.Second, time.Millisecond,
+		"the first pass must continue while each batch is full and stop after a short one")
+	assert.Zero(t, logger.errors.Load())
+
+	worker.moveDueDelayed(transport)
+	assert.Equal(t, 4, transport.callCount())
+	assert.Equal(t, int32(1), logger.errors.Load())
+}

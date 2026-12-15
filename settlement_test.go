@@ -280,10 +280,7 @@ func TestHandlerRetriesOnlyRetryableFailures(t *testing.T) {
 					attempts.Add(1)
 					return test.failure
 				},
-				job.AllowOption{
-					RetryCount: job.Int64(3),
-					RetryDelay: job.Time(time.Nanosecond),
-				},
+				job.AllowOption{}.WithRetryCount(3).WithRetryDelay(time.Nanosecond),
 			)
 			q, err := NewQueue(WithWorker(NewRing()))
 			require.NoError(t, err)
@@ -305,10 +302,7 @@ func TestDeliveryValidationRunsOnceBeforeHandlerRetries(t *testing.T) {
 		}
 		message := job.NewMessage(
 			staticQueuedMessage("payload"),
-			job.AllowOption{
-				RetryCount: job.Int64(3),
-				RetryDelay: job.Time(time.Nanosecond),
-			},
+			job.AllowOption{}.WithRetryCount(3).WithRetryDelay(time.Nanosecond),
 		)
 		q, err := NewQueue(WithWorker(worker))
 		require.NoError(t, err)
@@ -332,10 +326,7 @@ func TestDeliveryValidationRunsOnceBeforeHandlerRetries(t *testing.T) {
 		}
 		message := job.NewMessage(
 			staticQueuedMessage("payload"),
-			job.AllowOption{
-				RetryCount: job.Int64(3),
-				RetryDelay: job.Time(time.Nanosecond),
-			},
+			job.AllowOption{}.WithRetryCount(3).WithRetryDelay(time.Nanosecond),
 		)
 		var settled error
 		message.SetFailureAcknowledgement(

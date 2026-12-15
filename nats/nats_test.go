@@ -332,9 +332,7 @@ func TestJobReachTimeout(t *testing.T) {
 	)
 	assert.NoError(t, err)
 	q.Start()
-	assert.NoError(t, q.Queue(m, job.AllowOption{
-		Timeout: job.Time(20 * time.Millisecond),
-	}))
+	assert.NoError(t, q.Queue(m, job.AllowOption{}.WithTimeout(20*time.Millisecond)))
 	waitForSignal(t, started)
 	assert.ErrorIs(t, <-deadline, context.DeadlineExceeded)
 	waitForCompleted(t, q, 1)
@@ -368,9 +366,7 @@ func TestCancelJobAfterShutdown(t *testing.T) {
 	)
 	assert.NoError(t, err)
 	q.Start()
-	assert.NoError(t, q.Queue(m, job.AllowOption{
-		Timeout: job.Time(time.Minute),
-	}))
+	assert.NoError(t, q.Queue(m, job.AllowOption{}.WithTimeout(time.Minute)))
 	waitForSignal(t, started)
 	q.Shutdown()
 	assert.ErrorIs(t, <-canceled, context.Canceled)

@@ -24,6 +24,8 @@ const (
 )
 
 type options struct {
+	// delayedPollInterval overrides streamqueue.DelayedPollInterval in tests.
+	delayedPollInterval     time.Duration
 	address                 string
 	username                string
 	password                string
