@@ -35,7 +35,7 @@ func TestMaxCapacity(t *testing.T) {
 	assert.Error(t, w.Queue(&mockMessage{}))
 
 	err := w.Queue(&mockMessage{})
-	assert.Equal(t, ErrMaxCapacity, err)
+	assert.ErrorIs(t, err, ErrMaxCapacity)
 }
 
 func TestRingCapacityIsAtomicUnderConcurrentEnqueue(t *testing.T) {
@@ -117,7 +117,7 @@ func TestEnqueueJobAfterShutdown(t *testing.T) {
 	// can't queue task after shutdown
 	err = q.Queue(m)
 	assert.Error(t, err)
-	assert.Equal(t, ErrQueueShutdown, err)
+	assert.ErrorIs(t, err, ErrQueueShutdown)
 	q.Wait()
 }
 
@@ -603,7 +603,7 @@ func TestErrNoTaskInQueue(t *testing.T) {
 	task, err := w.Request()
 	assert.Nil(t, task)
 	assert.Error(t, err)
-	assert.Equal(t, ErrNoTaskInQueue, err)
+	assert.ErrorIs(t, err, ErrNoTaskInQueue)
 }
 
 func BenchmarkRingQueue(b *testing.B) {

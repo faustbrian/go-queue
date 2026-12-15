@@ -128,7 +128,7 @@ func TestMessageFailureSettlementReceivesHandlerErrorAndFallsBack(t *testing.T) 
 	})
 	assert.True(t, message.AcknowledgementRequired())
 	assert.ErrorIs(t, message.NackFailure(handlerErr), failureErr)
-	assert.Equal(t, handlerErr, received)
+	assert.ErrorIs(t, received, handlerErr)
 	received = handlerErr
 	assert.ErrorIs(t, message.Nack(), failureErr)
 	assert.NoError(t, received)
