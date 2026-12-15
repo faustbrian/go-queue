@@ -101,7 +101,7 @@ func TestHandleTimeout(t *testing.T) {
 
 	err = q.handle(m)
 	assert.Error(t, err)
-	assert.Equal(t, context.DeadlineExceeded, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 
 	done := make(chan error)
 	go func() {
@@ -110,7 +110,7 @@ func TestHandleTimeout(t *testing.T) {
 
 	err = <-done
 	assert.Error(t, err)
-	assert.Equal(t, context.DeadlineExceeded, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func TestJobComplete(t *testing.T) {
@@ -132,7 +132,7 @@ func TestJobComplete(t *testing.T) {
 
 	err = q.handle(m)
 	assert.Error(t, err)
-	assert.Equal(t, errors.New("job completed"), err)
+	assert.EqualError(t, err, "job completed")
 
 	m = &job.Message{
 		Timeout: 250 * time.Millisecond,
@@ -154,7 +154,7 @@ func TestJobComplete(t *testing.T) {
 
 	err = q.handle(m)
 	assert.Error(t, err)
-	assert.Equal(t, errors.New("job completed"), err)
+	assert.EqualError(t, err, "job completed")
 }
 
 func TestTaskJobComplete(t *testing.T) {
@@ -174,7 +174,7 @@ func TestTaskJobComplete(t *testing.T) {
 
 	err = q.handle(m)
 	assert.Error(t, err)
-	assert.Equal(t, errors.New("job completed"), err)
+	assert.EqualError(t, err, "job completed")
 
 	m = &job.Message{
 		Timeout: 250 * time.Millisecond,
@@ -193,7 +193,7 @@ func TestTaskJobComplete(t *testing.T) {
 			return ctx.Err()
 		},
 	}
-	assert.Equal(t, context.DeadlineExceeded, q.handle(m))
+	assert.ErrorIs(t, q.handle(m), context.DeadlineExceeded)
 }
 
 func TestMockWorkerAndMessage(t *testing.T) {
