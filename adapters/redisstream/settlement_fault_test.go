@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	queue "github.com/faustbrian/go-queue/v2"
 	"github.com/faustbrian/go-queue/v2/job"
 	"github.com/faustbrian/go-queue/v2/management"
 	"github.com/redis/go-redis/v9"
@@ -161,23 +160,40 @@ func TestRedisRequestReportsMalformedDeadLetterFailure(t *testing.T) {
 func TestRedisReclaimLoopReportsErrorsAndPreservesClaimedWorkOnStop(t *testing.T) {
 
 	for name, test := range map[string]struct {
-		next    string
-		claimed []redis.XMessage
-		err     error
+		next          string
+		claimed       []redis.XMessage
+		err           error
+		wantErrors    []string
+		wantReadGroup int
 	}{
-		"reclaim error": {err: errors.New("reclaim unavailable")},
+		"reclaim error": {
+			err:           errors.New("reclaim unavailable"),
+			wantErrors:    []string{"error while reclaiming Redis stream entries: reclaim unavailable"},
+			wantReadGroup: 1,
+		},
 		"stop with claimed work": {
 			next: "2-0", claimed: []redis.XMessage{{ID: "1-0"}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stop := make(chan struct{})
+			logger := &levelLogger{}
+			// Unbuffered and never received from: a claimed message can only
+			// leave fetchTask through this channel, so a stopped worker that
+			// tried to dispatch it would block instead of returning.
+			tasks := make(chan redis.XMessage)
+			var acked []string
+			readGroups := 0
 			worker := &Worker{
-				stop: stop, tasks: make(chan redis.XMessage),
+				stop: stop, tasks: tasks,
 				opts: newOptions(
-					WithLogger(queue.NewEmptyLogger()),
+					WithLogger(logger),
 					WithReclaim(time.Millisecond, time.Millisecond, 1),
 				),
+				ack: func(id string) error {
+					acked = append(acked, id)
+					return nil
+				},
 				autoClaim: func(
 					context.Context, *redis.XAutoClaimArgs,
 				) ([]redis.XMessage, string, error) {
@@ -189,11 +205,25 @@ func TestRedisReclaimLoopReportsErrorsAndPreservesClaimedWorkOnStop(t *testing.T
 				readGroup: func(
 					context.Context, *redis.XReadGroupArgs,
 				) ([]redis.XStream, error) {
+					readGroups++
 					close(stop)
 					return nil, redis.Nil
 				},
 			}
-			worker.fetchTask()
+
+			runFetchTask(t, worker)
+
+			_, errs := logger.recorded()
+			assert.Equal(t, test.wantErrors, errs)
+			assert.Equal(t, test.wantReadGroup, readGroups)
+			// Claimed work stays pending in the group for the next reclaim:
+			// it is neither acknowledged nor handed to a handler.
+			assert.Empty(t, acked)
+			select {
+			case message := <-tasks:
+				t.Fatalf("claimed message %s was dispatched after stop", message.ID)
+			default:
+			}
 		})
 	}
 }
