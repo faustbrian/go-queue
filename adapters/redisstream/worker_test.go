@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -524,26 +526,93 @@ func TestStartConsumerLogsExistingGroupError(t *testing.T) {
 	require.NoError(t, client.Close())
 }
 
+// levelLogger records formatted messages by level so tests can assert which
+// failures a worker reports and which outcomes it treats as routine.
+type levelLogger struct {
+	mu     sync.Mutex
+	infos  []string
+	errors []string
+}
+
+func (l *levelLogger) Infof(format string, args ...any) { l.info(fmt.Sprintf(format, args...)) }
+func (l *levelLogger) Info(args ...any)                 { l.info(fmt.Sprint(args...)) }
+func (l *levelLogger) Errorf(format string, args ...any) {
+	l.error(fmt.Sprintf(format, args...))
+}
+func (l *levelLogger) Error(args ...any) { l.error(fmt.Sprint(args...)) }
+func (l *levelLogger) Fatalf(format string, args ...any) {
+	l.error(fmt.Sprintf(format, args...))
+}
+func (l *levelLogger) Fatal(args ...any) { l.error(fmt.Sprint(args...)) }
+
+func (l *levelLogger) info(message string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.infos = append(l.infos, message)
+}
+
+func (l *levelLogger) error(message string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.errors = append(l.errors, message)
+}
+
+func (l *levelLogger) recorded() (infos, errors []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string(nil), l.infos...), append([]string(nil), l.errors...)
+}
+
+// runFetchTask runs fetchTask and fails the test if it does not return.
+func runFetchTask(t *testing.T, worker *Worker) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		worker.fetchTask()
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fetchTask did not return after stop")
+	}
+}
+
 func TestFetchTaskHandlesReadErrors(t *testing.T) {
 	for _, test := range []struct {
-		name string
-		err  error
+		name       string
+		err        error
+		wantErrors []string
+		wantInfos  []string
 	}{
-		{name: "empty stream", err: redis.Nil},
-		{name: "backend failure", err: errors.New("read failed")},
+		{
+			name:      "empty stream",
+			err:       redis.Nil,
+			wantInfos: []string{"no messages available in Redis stream [jobs]"},
+		},
+		{
+			name:       "backend failure",
+			err:        errors.New("read failed"),
+			wantErrors: []string{"error while reading from redis read failed"},
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			stop := make(chan struct{})
+			logger := &levelLogger{}
 			worker := &Worker{
 				stop: stop,
-				opts: newOptions(WithLogger(queue.NewEmptyLogger())),
+				opts: newOptions(WithStreamName("jobs"), WithLogger(logger)),
 				readGroup: func(context.Context, *redis.XReadGroupArgs) ([]redis.XStream, error) {
 					close(stop)
 					return nil, test.err
 				},
 			}
 
-			worker.fetchTask()
+			runFetchTask(t, worker)
+
+			infos, errs := logger.recorded()
+			assert.Equal(t, test.wantErrors, errs)
+			assert.Equal(t, test.wantInfos, infos)
 		})
 	}
 }
