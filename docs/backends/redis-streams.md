@@ -141,11 +141,12 @@ the next millisecond, so a job is never moved early. Keep producer clocks
 synchronized with the server for an accurate delay. A delayed job waits until a
 worker of its stream runs.
 
-The delay store has its own capacity, `WithDelayedMaxLength`, which defaults
-to 100,000 waiting jobs and is separate from `WithMaxLength`. Zero removes the bound. A full
-delay store rejects `QueueAt` with `ErrDelayStoreFull`, which also matches
-`ErrMaxCapacity`, so far-future jobs cannot fill the ready stream's admission
-limit. A full stream leaves due jobs waiting in the delay store until it has
-room. `Stats` reports `DelayedDepth`, the number of jobs waiting in the delay
-store, and `DelayedMoved`, the delayed jobs this worker process has moved to
-the stream; delayed jobs count towards the stream's depth only once moved.
+The delay store has its own capacity, `WithDelayedMaxLength`, which defaults to
+100,000 waiting jobs and is separate from `WithMaxLength`. Zero removes the
+bound. A full delay store rejects `QueueAt` with `ErrDelayStoreFull`, which
+also matches `ErrMaxCapacity`, so far-future jobs cannot fill the ready
+stream's admission limit. A full stream leaves due jobs waiting in the delay
+store until it has room. `Stats` reports `DelayedDepth`, the number of jobs
+waiting in the delay store, and `DelayedMoved`, the delayed jobs this worker
+process has moved to the stream; delayed jobs count towards the stream's depth
+only once moved.
