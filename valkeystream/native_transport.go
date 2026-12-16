@@ -367,9 +367,22 @@ func (t *nativeTransport) ScheduleDelayed(
 		return safeerr.Wrap("valkeystream: schedule delayed entry", err)
 	}
 	if outcome == "capacity" {
-		return queue.ErrMaxCapacity
+		return queue.ErrDelayStoreFull
 	}
 	return nil
+}
+
+// DelayedDepth returns the number of jobs waiting in stream's delay store.
+func (t *nativeTransport) DelayedDepth(ctx context.Context, stream string) (int64, error) {
+	delayedKey, err := streamqueue.DelayedKey(stream)
+	if err != nil {
+		return 0, fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+	}
+	depth, err := t.client.Do(ctx, t.client.B().Zcard().Key(delayedKey).Build()).ToInt64()
+	if err != nil {
+		return 0, safeerr.Wrap("valkeystream: read delay store depth", err)
+	}
+	return depth, nil
 }
 
 // MoveDueDelayed appends up to one batch of entries that are due by the

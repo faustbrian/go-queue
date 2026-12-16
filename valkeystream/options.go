@@ -60,6 +60,7 @@ type options struct {
 	management              *management.StatusMetadata
 	replayDestinations      map[string]struct{}
 	delayedMoveMaxBytes     int64
+	delayedMaxLength        int64
 }
 
 // DeliveryAttemptLimitResolver selects the terminal broker-delivery ceiling
@@ -214,6 +215,16 @@ func WithConsumer(name string) Option {
 func WithDelayedMoveMaxBytes(maxBytes int64) Option {
 	return func(opts *options) error {
 		opts.delayedMoveMaxBytes = maxBytes
+		return nil
+	}
+}
+
+// WithDelayedMaxLength sets how many delayed jobs the stream's delay store
+// holds, separately from WithMaxLength; the default is 100,000. When it is
+// full, QueueAt returns queue.ErrDelayStoreFull. The value must be positive.
+func WithDelayedMaxLength(length int64) Option {
+	return func(opts *options) error {
+		opts.delayedMaxLength = length
 		return nil
 	}
 }
@@ -392,6 +403,7 @@ func newOptions(option ...Option) (options, error) {
 		consumer:            fmt.Sprintf("go-queue-%d", os.Getpid()),
 		maxLength:           10_000,
 		delayedMoveMaxBytes: streamqueue.DefaultDelayedMoveMaxBytes,
+		delayedMaxLength:    streamqueue.DefaultDelayedMaxLength,
 		readBatchSize:       16,
 		reclaimMinIdle:      30 * time.Second,
 		reclaimInterval:     5 * time.Second,
@@ -440,6 +452,7 @@ func (opts options) validate() error {
 		{opts.consumer == "", "consumer"},
 		{opts.maxLength <= 0, "maximum stream length"},
 		{opts.delayedMoveMaxBytes <= 0, "delayed move byte bound"},
+		{opts.delayedMaxLength <= 0, "maximum delay store length"},
 		{opts.recordMaxLength < 0, "record retention"},
 		{opts.readBatchSize <= 0 || opts.readBatchSize > maxReadBatchSize, "read batch size"},
 		{opts.reclaimMinIdle <= 0, "reclaim minimum idle time"},

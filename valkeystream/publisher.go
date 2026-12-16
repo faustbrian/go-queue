@@ -75,7 +75,7 @@ func (publisher *Publisher) Queue(
 // QueueAt validates and encodes one job and holds it in the stream's delay
 // store until at. A worker of the same stream appends it for delivery at or
 // after at. The admission command is bounded by ctx and the configured
-// command timeout; a full delay store returns ErrMaxCapacity.
+// command timeout; a full delay store returns queue.ErrDelayStoreFull.
 func (publisher *Publisher) QueueAt(
 	ctx context.Context,
 	message core.QueuedMessage,

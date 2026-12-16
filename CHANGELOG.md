@@ -3,6 +3,39 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## Unreleased
+
+### Added
+
+- `WithDelayedMaxLength` on the Redis Streams and Valkey Streams workers and
+  the Valkey Streams publisher gives the delay store its own capacity, 100,000
+  waiting jobs by default, instead of sharing the stream's `WithMaxLength`. A
+  full delay store returns the new `ErrDelayStoreFull`, which also matches
+  `ErrMaxCapacity`. Far-future jobs no longer fill the ready stream's limit.
+- `Stats` on both stream workers reports `DelayedDepth`, the jobs waiting in
+  the delay store, and `DelayedMoved`, the delayed jobs this Worker has moved
+  to the stream since it started. `DelayedMoved` may undercount after an
+  ambiguous move error; sum it across workers for a fleet view.
+
+### Changed
+
+- The delay store is bounded at 100,000 waiting jobs by default on both
+  backends instead of following `WithMaxLength`. Three setups see a new or
+  lower limit:
+  - Redis Streams with the default `WithMaxLength(0)`, whose delay store was
+    unbounded: keep it unbounded with `WithDelayedMaxLength(0)`.
+  - Redis Streams with `WithMaxLength` above 100,000, whose delay store limit
+    drops to 100,000: keep the old limit with `WithDelayedMaxLength(N)`.
+  - Valkey Streams with `WithMaxLength` above 100,000: keep the old limit with
+    `WithDelayedMaxLength(N)`.
+- Valkey Streams users on the default `WithMaxLength` of 10,000 now get a
+  delay store that holds up to 100,000 jobs, which can raise server memory
+  use. Lower it with `WithDelayedMaxLength`.
+- `QueueAt` on a full delay store now returns `ErrDelayStoreFull`, which wraps
+  `ErrMaxCapacity`, where v2.3.0 returned `ErrMaxCapacity` itself. Callers
+  that compare with `== ErrMaxCapacity` must switch to
+  `errors.Is(err, ErrMaxCapacity)`.
+
 ## 2.3.0 - 2026-12-16
 
 ### Added

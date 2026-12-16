@@ -97,10 +97,18 @@ rounds the due time up to the next millisecond, so a job is never moved early.
 Keep producer clocks synchronized with the server for an accurate delay. A
 delayed job waits until a worker of its stream runs.
 
-A positive `WithMaxLength` bounds both the number of waiting jobs, where a full
-set returns `ErrMaxCapacity` at admission, and the stream, where a full stream
-leaves due jobs waiting until it has room. Delayed jobs are not visible in
-`Stats` until they are moved.
+The delay store has its own capacity, `WithDelayedMaxLength`, which defaults to
+100,000 waiting jobs and is separate from `WithMaxLength`. It must be positive.
+A full delay store rejects `QueueAt` with `ErrDelayStoreFull`, which also
+matches `ErrMaxCapacity`, so far-future jobs cannot fill the ready stream's
+admission limit. Every producer and worker of a stream must use the same
+`WithDelayedMaxLength`, because the cap is checked by whichever client calls
+`QueueAt`. A full stream leaves due jobs waiting in the delay store until it
+has room. `Stats` reports `DelayedDepth`, the number of jobs waiting in the
+delay store, and `DelayedMoved`, the delayed jobs this Worker has moved to the
+stream since it started; it may undercount after an ambiguous move error, so
+sum it across workers for a fleet view; delayed jobs count towards the stream's
+depth only once moved.
 
 ## Configuration
 
@@ -121,6 +129,7 @@ leaves due jobs waiting until it has room. Delayed jobs are not visible in
 | `WithGroup` | `golang-queue` | Consumer group created from ID `0` |
 | `WithConsumer` | `queue-PID` | Stable, non-empty worker identity |
 | `WithMaxLength` | 10,000 | Positive hard source-stream admission capacity |
+| `WithDelayedMaxLength` | 100,000 | Positive capacity of the delay store, separate from `WithMaxLength`; a full store returns `ErrDelayStoreFull` |
 | `WithDelayedMoveMaxBytes` | 4 MiB | Positive payload bound for one move of due delayed jobs; a larger single job still moves alone |
 | `WithRecordRetention` | Disabled | Positive exact maximum for failure and dead-letter streams |
 | `WithReadBatchSize` | 16 | 1 through 256 |
@@ -264,12 +273,16 @@ Never repeat non-idempotent application side effects based only on an ack error.
 
 - server-reported `Depth`, `Pending`, `Lag`, and `LagKnown`;
 - `OldestPendingAge` derived from the oldest pending stream ID;
+- server-reported `DelayedDepth`, the jobs waiting in the delay store;
 - monotonic local `Enqueued`, `Delivered`, `Reclaimed`, `Retries`,
-  `Acknowledged`, `DeadLettered`, and `SettlementFailures` counters.
+  `Acknowledged`, `DeadLettered`, `SettlementFailures`, and `DelayedMoved`
+  counters.
 
 `Depth` is `Pending + Lag` and is `-1` when Valkey reports unknown lag. Derive
-rates by sampling monotonic counters. Local counters reset with the process and
-must not be treated as broker-global totals. Alert on oldest pending age,
+rates by sampling monotonic counters. Local counters, including `DelayedMoved`,
+reset with the process and must not be treated as broker-global totals;
+`DelayedMoved` counts this Worker since it started, may undercount after an
+ambiguous move error, and is summed across workers for a fleet view. Alert on oldest pending age,
 pending growth, reclaim rate, dead-letter growth, and settlement failures.
 
 ## Graceful shutdown

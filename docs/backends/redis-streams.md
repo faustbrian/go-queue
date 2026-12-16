@@ -10,8 +10,9 @@ consumer name.
 
 Use `WithConnectTimeout`, `WithRequestTimeout`, and `WithBlockTime` to bound
 startup, queue polling, and Redis blocking reads. `Worker.Stats(ctx)` reports
-consumer-group pending work, lag, total outstanding depth, and oldest-job age;
-depth is `-1` when Redis cannot determine lag.
+consumer-group pending work, lag, total outstanding depth, oldest-job age,
+`DelayedDepth`, the jobs waiting in the delay store, and `DelayedMoved`,
+the delayed jobs this Worker has moved to the stream since it started; it may undercount after an ambiguous move error, so sum it across workers for a fleet view; depth is `-1` when Redis cannot determine lag.
 
 Messages are read with `XREADGROUP` and acknowledged only after handler success.
 Failed attempts append version-1 records to the configured failure stream.
@@ -141,7 +142,15 @@ the next millisecond, so a job is never moved early. Keep producer clocks
 synchronized with the server for an accurate delay. A delayed job waits until a
 worker of its stream runs.
 
-A positive `WithMaxLength` bounds both the number of waiting jobs, where a full
-set returns `ErrMaxCapacity` at admission, and the stream, where a full stream
-leaves due jobs waiting until it has room. Delayed jobs are not visible in
-`Stats` until they are moved.
+The delay store has its own capacity, `WithDelayedMaxLength`, which defaults to
+100,000 waiting jobs and is separate from `WithMaxLength`. Zero removes the
+bound. A full delay store rejects `QueueAt` with `ErrDelayStoreFull`, which
+also matches `ErrMaxCapacity`, so far-future jobs cannot fill the ready
+stream's admission limit. Every producer and worker of a stream must use the
+same `WithDelayedMaxLength`, because the cap is checked by whichever client
+calls `QueueAt`. A full stream leaves due jobs waiting in the delay store until
+it has room. `Stats` reports `DelayedDepth`, the number of jobs waiting in the
+delay store, and `DelayedMoved`, the delayed jobs this Worker has moved to the
+stream since it started; it may undercount after an ambiguous move error, so
+sum it across workers for a fleet view; delayed jobs count towards the stream's
+depth only once moved.

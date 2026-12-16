@@ -20,6 +20,11 @@ const (
 	// into its stream. A delayed entry is delivered at or after its due
 	// time, normally within this interval plus the read block time.
 	DelayedPollInterval = time.Second
+	// DefaultDelayedMaxLength is the default number of jobs a stream's delay
+	// store holds before delayed dispatch is rejected. It is separate from
+	// the stream's own capacity, so far-future jobs cannot fill the ready
+	// stream's admission limit.
+	DefaultDelayedMaxLength int64 = 100_000
 	// DelayedMoveBatchSize bounds the entries one move command transfers.
 	DelayedMoveBatchSize int64 = 100
 	// DefaultDelayedMoveMaxBytes bounds the payload bytes one move command

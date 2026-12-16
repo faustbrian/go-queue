@@ -39,6 +39,11 @@ var (
 	// store. It also matches errors.ErrUnsupported.
 	ErrUnsupported = fmt.Errorf("golang-queue: %w", errors.ErrUnsupported)
 
+	// ErrDelayStoreFull reports a delayed dispatch rejected because the
+	// stream's delay store holds its configured maximum of waiting jobs. It
+	// also matches ErrMaxCapacity.
+	ErrDelayStoreFull = fmt.Errorf("golang-queue: delay store is full: %w", ErrMaxCapacity)
+
 	// ErrInvalidDueTime reports a delayed dispatch without a due time.
 	ErrInvalidDueTime = errors.New("golang-queue: due time is required")
 )

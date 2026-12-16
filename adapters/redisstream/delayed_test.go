@@ -159,12 +159,12 @@ func TestRedisQueueAtKeepsIdenticalBodiesAsSeparateEntries(t *testing.T) {
 
 func TestRedisQueueAtAppliesCapacityToWaitingAndMovedEntries(t *testing.T) {
 	server := miniredis.RunT(t)
-	worker, client := newDelayedWorker(t, server, WithMaxLength(1))
+	worker, client := newDelayedWorker(t, server, WithMaxLength(1), WithDelayedMaxLength(1))
 	due := time.Date(2030, time.June, 1, 0, 0, 0, 0, time.UTC)
 	message := job.NewMessage(rawMessage("bounded"))
 
 	require.NoError(t, worker.QueueAt(t.Context(), &message, due))
-	require.ErrorIs(t, worker.QueueAt(t.Context(), &message, due), queue.ErrMaxCapacity)
+	require.ErrorIs(t, worker.QueueAt(t.Context(), &message, due), queue.ErrDelayStoreFull)
 
 	require.NoError(t, worker.Queue(&message))
 	assert.Zero(t, moveDueAt(t, server, worker, due), "a full stream must leave due entries waiting")
@@ -435,4 +435,90 @@ func TestRedisMoveDueAllowsABatchThatExactlyFillsTheByteBound(t *testing.T) {
 	assert.Equal(t, int64(2), moved, "a batch exactly at the bound is allowed")
 	assert.False(t, more)
 	assert.Equal(t, int64(2), streamLength(t, client))
+}
+
+// TestRedisFarFutureDelayedJobsDoNotBlockReadyEnqueues fills a delay store
+// larger than the stream cap with far-future jobs: ready enqueues still
+// succeed, and only the delay store's own cap rejects more delayed jobs.
+func TestRedisFarFutureDelayedJobsDoNotBlockReadyEnqueues(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server, WithMaxLength(5), WithDelayedMaxLength(20))
+	farFuture := time.Now().AddDate(1, 0, 0)
+	message := job.NewMessage(rawMessage("later"))
+
+	for index := range 20 {
+		require.NoError(t, worker.QueueAt(t.Context(), &message, farFuture), "delayed job %d", index)
+	}
+	ready := job.NewMessage(rawMessage("now"))
+	require.NoError(t, worker.Queue(&ready), "far-future jobs must not fill the ready stream's cap")
+
+	err := worker.QueueAt(t.Context(), &message, farFuture)
+	require.ErrorIs(t, err, queue.ErrDelayStoreFull)
+	require.ErrorIs(t, err, queue.ErrMaxCapacity, "the distinct error still matches the capacity sentinel")
+	assert.Equal(t, int64(20), waitingLength(t, client))
+	assert.Equal(t, int64(1), streamLength(t, client))
+}
+
+func TestRedisStatsReportDelayedDepthAndMovedJobs(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server)
+	require.NoError(t, client.XGroupCreateMkStream(t.Context(), "jobs", "workers", "$").Err())
+	due := time.Date(2030, time.August, 1, 0, 0, 0, 0, time.UTC)
+	message := job.NewMessage(rawMessage("job"))
+	for range 3 {
+		require.NoError(t, worker.QueueAt(t.Context(), &message, due))
+	}
+	for range 2 {
+		require.NoError(t, worker.QueueAt(t.Context(), &message, due.AddDate(1, 0, 0)))
+	}
+	server.SetTime(due)
+
+	worker.moveDueDelayedEntries(t.Context())
+	stats, err := worker.Stats(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), stats.DelayedDepth)
+	assert.Equal(t, uint64(3), stats.DelayedMoved)
+}
+
+func TestRedisDelayedMaxLengthDefaultsAndValidation(t *testing.T) {
+	assert.Equal(t, streamqueue.DefaultDelayedMaxLength, newOptions().delayedMaxLength)
+	_, err := NewWorkerE(WithAddr("127.0.0.1:1"), WithDelayedMaxLength(-1))
+	require.ErrorIs(t, err, queue.ErrInvalidConfiguration)
+}
+
+func TestRedisStatsReportsADelayStoreDepthFailure(t *testing.T) {
+	depthErr := errors.New("zcard failed")
+	worker := &Worker{
+		opts: newOptions(WithStreamName("jobs"), WithGroup("workers")),
+		readGroups: func(context.Context, string) ([]redis.XInfoGroup, error) {
+			return []redis.XInfoGroup{{Name: "workers"}}, nil
+		},
+		delayedDepth: func(context.Context) (int64, error) { return 0, depthErr },
+	}
+
+	stats, err := worker.Stats(t.Context())
+
+	require.ErrorIs(t, err, depthErr)
+	assert.Equal(t, Stats{}, stats)
+}
+
+// TestRedisDelayedMaxLengthZeroIsUnbounded fills the delay store to the
+// default capacity in one cheap command: a default worker then rejects the
+// next delayed job, and a worker with WithDelayedMaxLength(0) accepts it.
+func TestRedisDelayedMaxLengthZeroIsUnbounded(t *testing.T) {
+	server := miniredis.RunT(t)
+	bounded, client := newDelayedWorker(t, server)
+	unbounded, _ := newDelayedWorker(t, server, WithDelayedMaxLength(0))
+	members := make([]redis.Z, streamqueue.DefaultDelayedMaxLength)
+	for index := range members {
+		members[index] = redis.Z{Score: 1, Member: fmt.Sprintf("%032x:filler", index)}
+	}
+	require.NoError(t, client.ZAdd(t.Context(), delayedKey(t, "jobs"), members...).Err())
+	message := job.NewMessage(rawMessage("one more"))
+	farFuture := time.Now().AddDate(1, 0, 0)
+
+	require.ErrorIs(t, bounded.QueueAt(t.Context(), &message, farFuture), queue.ErrDelayStoreFull)
+	require.NoError(t, unbounded.QueueAt(t.Context(), &message, farFuture))
+	assert.Equal(t, streamqueue.DefaultDelayedMaxLength+1, waitingLength(t, client))
 }
