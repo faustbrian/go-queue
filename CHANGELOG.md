@@ -3,6 +3,16 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## Unreleased
+
+### Added
+
+- `WithDelayedMoveMaxBytes` on the Redis Streams and Valkey Streams workers
+  bounds the payload bytes one move of due delayed jobs appends to the stream,
+  4 MiB by default. A batch stops before the job that would cross the bound,
+  so a run of large jobs no longer moves up to 100 MiB in one script call. A
+  single job larger than the bound still moves, on its own.
+
 ## 2.2.0 - 2026-12-15
 
 ### Added

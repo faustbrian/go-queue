@@ -3,6 +3,7 @@ package valkeystream
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -162,16 +163,16 @@ func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, tim
 	return nil
 }
 
-func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64) (int64, error) {
+func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64, int64) (int64, bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.calls++
 	if len(t.moves) == 0 {
-		return 0, errors.New("move failed")
+		return 0, false, errors.New("move failed")
 	}
 	moved := t.moves[0]
 	t.moves = t.moves[1:]
-	return moved, nil
+	return moved, moved == streamqueue.DelayedMoveBatchSize, nil
 }
 
 func (t *fakeDelayedTransport) callCount() int {
@@ -206,4 +207,68 @@ func TestValkeyMoveDueDelayedDrainsFullBatchesAndLogsFailures(t *testing.T) {
 func nilContext() context.Context {
 	var ctx context.Context
 	return ctx
+}
+
+// TestValkeyMoveDueDelayedBoundsEachCallByBytes moves mixed small and large
+// due jobs under a small byte cap: each call stays within the cap unless it
+// moves one job, and every job arrives once, in due order.
+func TestValkeyMoveDueDelayedBoundsEachCallByBytes(t *testing.T) {
+	server := miniredis.RunT(t)
+	opts, err := newOptions(WithAddress(server.Addr()), WithStreamName("jobs"))
+	require.NoError(t, err)
+	client, err := valkey.NewClient(nativeClientOptions(opts))
+	require.NoError(t, err)
+	transport := newNativeTransport(client, opts.maxLength, job.DefaultMaxMessageBytes)
+	t.Cleanup(func() { _ = transport.Close() })
+	const maxBytes = 4096
+	base := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	var want []string
+	for index := range 30 {
+		size := 100
+		if index%3 == 0 {
+			size = 1500
+		}
+		message := job.NewMessage(rawMessage(fmt.Sprintf("%02d:%s", index, strings.Repeat("x", size))))
+		require.NoError(t, transport.ScheduleDelayed(
+			t.Context(), "jobs", opts.maxLength, base.Add(time.Duration(index)*time.Second), message.Bytes(),
+		))
+		want = append(want, string(message.Bytes()))
+	}
+	server.SetTime(base.Add(time.Hour))
+
+	var got []string
+	calls := 0
+	for {
+		moved, more, err := transport.MoveDueDelayed(t.Context(), "jobs", 10_000, maxBytes)
+		require.NoError(t, err)
+		calls++
+		entries, err := server.Stream("jobs")
+		require.NoError(t, err)
+		added := entries[len(got):]
+		require.Len(t, added, int(moved))
+		size := 0
+		for _, entry := range added {
+			size += len(entry.Values[1])
+			got = append(got, entry.Values[1])
+		}
+		if moved > 1 {
+			assert.LessOrEqual(t, size, maxBytes, "call %d moved %d bytes", calls, size)
+		}
+		if !more {
+			break
+		}
+		require.Less(t, calls, 100, "the mover did not finish")
+	}
+	assert.Greater(t, calls, 1, "the byte cap must split the due jobs over several calls")
+	assert.Equal(t, want, got, "every job moves once, in due order")
+}
+
+func TestValkeyDelayedMoveMaxBytesMustBePositive(t *testing.T) {
+	for _, value := range []int64{0, -1} {
+		_, err := newOptions(WithAddress("127.0.0.1:6379"), WithDelayedMoveMaxBytes(value))
+		require.ErrorIs(t, err, ErrInvalidConfiguration, "value %d", value)
+	}
+	opts, err := newOptions(WithAddress("127.0.0.1:6379"))
+	require.NoError(t, err)
+	assert.Equal(t, streamqueue.DefaultDelayedMoveMaxBytes, opts.delayedMoveMaxBytes)
 }

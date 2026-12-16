@@ -113,7 +113,7 @@ type Worker struct {
 	readPending       func(context.Context, *redis.XPendingExtArgs) ([]redis.XPendingExt, error)
 	readRange         func(context.Context, string, string, string, int64) ([]redis.XMessage, error)
 	autoClaim         func(context.Context, *redis.XAutoClaimArgs) ([]redis.XMessage, string, error)
-	moveDueDelayed    func(context.Context) (int64, error)
+	moveDueDelayed    func(context.Context) (int64, bool, error)
 	readContext       context.Context
 	cancelRead        context.CancelFunc
 	tasks             chan redis.XMessage
@@ -161,6 +161,10 @@ func NewWorkerE(opts ...Option) (*Worker, error) {
 		now:         time.Now,
 	}
 	if err := w.opts.validateDeadLetter(); err != nil {
+		cancelRead()
+		return nil, err
+	}
+	if err := w.opts.validateDelayed(); err != nil {
 		cancelRead()
 		return nil, err
 	}
@@ -230,7 +234,7 @@ func NewWorkerE(opts ...Option) (*Worker, error) {
 		return w.rdb.XAutoClaim(ctx, args).Result()
 	}
 	if delayedKey, keyErr := streamqueue.DelayedKey(w.opts.streamName); keyErr == nil {
-		w.moveDueDelayed = func(ctx context.Context) (int64, error) {
+		w.moveDueDelayed = func(ctx context.Context) (int64, bool, error) {
 			return w.moveDue(ctx, delayedKey)
 		}
 	}
@@ -477,15 +481,24 @@ func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Tim
 	return nil
 }
 
-// moveDue appends one batch of entries that are due by the server's clock.
-func (w *Worker) moveDue(ctx context.Context, delayedKey string) (int64, error) {
+// moveDue appends one batch of entries that are due by the server's clock,
+// bounded by count and payload bytes. more reports that the batch stopped at
+// a bound, so further due entries may be waiting.
+func (w *Worker) moveDue(ctx context.Context, delayedKey string) (moved int64, more bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, w.opts.commandTimeout)
 	defer cancel()
-	return w.rdb.Eval(
+	result, err := w.rdb.Eval(
 		ctx, streamqueue.MoveDueDelayedScript,
 		[]string{delayedKey, w.opts.streamName},
-		streamqueue.DelayedMoveBatchSize, w.opts.maxLength,
-	).Int64()
+		streamqueue.DelayedMoveBatchSize, w.opts.maxLength, w.opts.delayedMoveMaxBytes,
+	).Int64Slice()
+	if err != nil {
+		return 0, false, err
+	}
+	if len(result) != 2 {
+		return 0, false, fmt.Errorf("redisstream: move due delayed entries returned %d values", len(result))
+	}
+	return result[0], result[1] == 1, nil
 }
 
 // moveDueDelayedEntries appends every due delayed entry, one bounded batch at
@@ -497,14 +510,14 @@ func (w *Worker) moveDueDelayedEntries(ctx context.Context) {
 			return
 		default:
 		}
-		moved, err := w.moveDueDelayed(ctx)
+		_, more, err := w.moveDueDelayed(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
 				w.opts.logger.Errorf("error while moving due delayed Redis stream entries: %v", err)
 			}
 			return
 		}
-		if moved < streamqueue.DelayedMoveBatchSize {
+		if !more {
 			return
 		}
 	}

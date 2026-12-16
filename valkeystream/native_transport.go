@@ -373,25 +373,37 @@ func (t *nativeTransport) ScheduleDelayed(
 }
 
 // MoveDueDelayed appends up to one batch of entries that are due by the
-// server's clock to stream.
+// server's clock to stream, bounded by count and by maxBytes of payload. more
+// reports that the batch stopped at a bound, so further due entries may be
+// waiting.
 func (t *nativeTransport) MoveDueDelayed(
-	ctx context.Context, stream string, maxLength int64,
-) (int64, error) {
+	ctx context.Context, stream string, maxLength, maxBytes int64,
+) (moved int64, more bool, err error) {
 	delayedKey, err := streamqueue.DelayedKey(stream)
 	if err != nil {
-		return 0, fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
+		return 0, false, fmt.Errorf("valkeystream: %w: %w", queue.ErrUnsupported, err)
 	}
 	cmd := t.client.B().Eval().Script(streamqueue.MoveDueDelayedScript).Numkeys(2).
 		Key(delayedKey, stream).
 		Arg(
 			strconv.FormatInt(streamqueue.DelayedMoveBatchSize, 10),
 			strconv.FormatInt(maxLength, 10),
+			strconv.FormatInt(maxBytes, 10),
 		).Build()
-	moved, err := t.client.Do(ctx, cmd).ToInt64()
+	value, err := t.client.Do(ctx, cmd).ToAny()
 	if err != nil {
-		return 0, safeerr.Wrap("valkeystream: move due delayed entries", err)
+		return 0, false, safeerr.Wrap("valkeystream: move due delayed entries", err)
 	}
-	return moved, nil
+	result, ok := value.([]any)
+	if !ok || len(result) != 2 {
+		return 0, false, malformedResponse("move due delayed entries")
+	}
+	moved, movedOK := result[0].(int64)
+	flag, flagOK := result[1].(int64)
+	if !movedOK || !flagOK {
+		return 0, false, malformedResponse("move due delayed entries")
+	}
+	return moved, flag == 1, nil
 }
 
 func (t *nativeTransport) Read(
