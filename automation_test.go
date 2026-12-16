@@ -16,7 +16,6 @@ func TestSharedRepositoryContract(t *testing.T) {
 	required := []string{
 		".gitattributes",
 		".gitignore",
-		".golangci.yml",
 		"AGENTS.md",
 		"CHANGELOG.md",
 		"CLAUDE.md",

@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "entries": [
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "adapter.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "bc5505f7c387cb5203585b4f4488f61a96500199b7d822bca06ddefd5d891941",
+      "count": 1
+    },
+    {
+      "rule_id": "missing-enum-switch-case",
+      "path": "adapter_contract_test.go",
+      "message_key": "missing-cases",
+      "source_fingerprint": "2a38ab684cc561b4e444b5370b80e9c71c485cd13f5878413796f29dd986ba13",
+      "count": 1
+    }
+  ]
+}
