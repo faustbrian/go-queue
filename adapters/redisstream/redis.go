@@ -102,6 +102,10 @@ type Stats struct {
 	LagKnown bool
 	// OldestJobAge is the oldest inspected pending/undelivered age; zero may be unavailable.
 	OldestJobAge time.Duration
+	// DelayedDepth is the number of jobs waiting in the stream's delay store.
+	DelayedDepth int64
+	// DelayedMoved counts delayed jobs this worker process moved to the stream.
+	DelayedMoved uint64
 }
 
 // Worker owns the backend client and intake resources; use its constructor.
@@ -114,6 +118,8 @@ type Worker struct {
 	readRange         func(context.Context, string, string, string, int64) ([]redis.XMessage, error)
 	autoClaim         func(context.Context, *redis.XAutoClaimArgs) ([]redis.XMessage, string, error)
 	moveDueDelayed    func(context.Context) (int64, bool, error)
+	delayedDepth      func(context.Context) (int64, error)
+	delayedMoved      atomic.Uint64
 	readContext       context.Context
 	cancelRead        context.CancelFunc
 	tasks             chan redis.XMessage
@@ -236,6 +242,9 @@ func NewWorkerE(opts ...Option) (*Worker, error) {
 	if delayedKey, keyErr := streamqueue.DelayedKey(w.opts.streamName); keyErr == nil {
 		w.moveDueDelayed = func(ctx context.Context) (int64, bool, error) {
 			return w.moveDue(ctx, delayedKey)
+		}
+		w.delayedDepth = func(ctx context.Context) (int64, error) {
+			return w.rdb.ZCard(ctx, delayedKey).Result()
 		}
 	}
 
@@ -439,8 +448,8 @@ func (w *Worker) queue(body string) error {
 // QueueAt holds task in the stream's delay store until at, then a worker of
 // the stream appends it for delivery. It encodes synchronously, bounds the
 // admission command by ctx and the configured command timeout, and returns
-// ErrMaxCapacity when the configured maximum length of waiting entries is
-// reached. Delivery happens at or after at, normally within about a second,
+// queue.ErrDelayStoreFull, which also matches queue.ErrMaxCapacity, when the
+// delay store holds the WithDelayedMaxLength number of waiting jobs. Delivery happens at or after at, normally within about a second,
 // compared against the Redis server's clock. A stream name containing '}'
 // without a valid hash tag returns ErrUnsupported, because its delay store
 // could not share the stream's cluster hash slot.
@@ -470,13 +479,13 @@ func (w *Worker) QueueAt(ctx context.Context, task core.TaskMessage, at time.Tim
 	outcome, err := w.rdb.Eval(
 		ctx, streamqueue.ScheduleDelayedScript,
 		[]string{delayedKey},
-		w.opts.maxLength, streamqueue.DelayedScore(at), member,
+		w.opts.delayedMaxLength, streamqueue.DelayedScore(at), member,
 	).Text()
 	if err != nil {
 		return safeerr.Wrap("redisstream: schedule delayed entry", err)
 	}
 	if outcome == "capacity" {
-		return queue.ErrMaxCapacity
+		return queue.ErrDelayStoreFull
 	}
 	return nil
 }
@@ -510,13 +519,14 @@ func (w *Worker) moveDueDelayedEntries(ctx context.Context) {
 			return
 		default:
 		}
-		_, more, err := w.moveDueDelayed(ctx)
+		moved, more, err := w.moveDueDelayed(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
 				w.opts.logger.Errorf("error while moving due delayed Redis stream entries: %v", err)
 			}
 			return
 		}
+		w.delayedMoved.Add(uint64(max(moved, 0)))
 		if !more {
 			return
 		}
@@ -868,6 +878,13 @@ func (w *Worker) Stats(ctx context.Context) (Stats, error) {
 	stats := Stats{
 		Depth: sharedStats.Depth, Pending: sharedStats.Pending,
 		Lag: sharedStats.Lag, LagKnown: sharedStats.LagKnown,
+		DelayedMoved: w.delayedMoved.Load(),
+	}
+	if w.delayedDepth != nil {
+		stats.DelayedDepth, err = w.delayedDepth(ctx)
+		if err != nil {
+			return Stats{}, fmt.Errorf("read Redis delay store depth: %w", err)
+		}
 	}
 	if group.Pending == 0 && group.Lag == 0 {
 		return stats, nil

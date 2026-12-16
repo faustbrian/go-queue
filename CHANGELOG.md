@@ -13,6 +13,17 @@ versioning and Keep a Changelog structure.
   and the move script now fetches one due job at a time, so a call reads at
   most one job past the bound instead of loading up to 100 MiB of large jobs.
   A single job larger than the bound still moves, on its own.
+- `WithDelayedMaxLength` on the Redis Streams and Valkey Streams workers and
+  the Valkey Streams publisher gives the delay store its own capacity, 100,000
+  waiting jobs by default, instead of sharing the stream's `WithMaxLength`. A
+  full delay store returns the new `ErrDelayStoreFull`, which also matches
+  `ErrMaxCapacity`. Far-future jobs no longer fill the ready stream's limit.
+  On Redis Streams, where `WithMaxLength` defaults to zero and left the delay
+  store unbounded, the delay store is now bounded at 100,000 by default; pass
+  `WithDelayedMaxLength(0)` to keep it unbounded.
+- `Stats` on both stream workers reports `DelayedDepth`, the jobs waiting in
+  the delay store, and `DelayedMoved`, the delayed jobs the worker has moved
+  to the stream.
 
 ## 2.2.0 - 2026-12-15
 

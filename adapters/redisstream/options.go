@@ -48,11 +48,15 @@ type options struct {
 	recordMaxLength        int64
 	recordRetentionInvalid bool
 	delayedMoveMaxBytes    int64
+	delayedMaxLength       int64
 }
 
 func (o options) validateDelayed() error {
 	if o.delayedMoveMaxBytes <= 0 {
 		return fmt.Errorf("%w: delayed move byte bound must be positive", queue.ErrInvalidConfiguration)
+	}
+	if o.delayedMaxLength < 0 {
+		return fmt.Errorf("%w: delayed maximum length must not be negative", queue.ErrInvalidConfiguration)
 	}
 	return nil
 }
@@ -160,6 +164,17 @@ func WithAddr(addr string) Option {
 func WithDelayedMoveMaxBytes(maxBytes int64) Option {
 	return func(w *options) {
 		w.delayedMoveMaxBytes = maxBytes
+	}
+}
+
+// WithDelayedMaxLength sets how many delayed jobs the stream's delay store
+// holds, separately from WithMaxLength; the default is
+// streamqueue.DefaultDelayedMaxLength, 100,000. When it is full, QueueAt
+// returns queue.ErrDelayStoreFull. Zero removes the bound; a negative value
+// is invalid.
+func WithDelayedMaxLength(maxLength int64) Option {
+	return func(w *options) {
+		w.delayedMaxLength = maxLength
 	}
 }
 
@@ -312,6 +327,7 @@ func newOptions(opts ...Option) options {
 		maxDeliveryAttempts: 5,
 		commandTimeout:      5 * time.Second,
 		delayedMoveMaxBytes: streamqueue.DefaultDelayedMoveMaxBytes,
+		delayedMaxLength:    streamqueue.DefaultDelayedMaxLength,
 	}
 
 	// Loop through each option

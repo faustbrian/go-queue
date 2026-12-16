@@ -23,7 +23,8 @@ maps the stable concepts new adopters need.
   no earlier than `at` when the worker implements `core.DelayedWorker` (Redis
   Streams and Valkey Streams). Other workers return `ErrUnsupported`, which
   also matches `errors.ErrUnsupported`. A zero `at` returns
-  `ErrInvalidDueTime`; a past `at` is due immediately.
+  `ErrInvalidDueTime`; a past `at` is due immediately. A full delay store
+  returns `ErrDelayStoreFull`, which also matches `ErrMaxCapacity`.
 - `WithWorkerCount`, `WithQueueSize`, `WithRetryInterval`, `WithLogger`,
   `WithMetric`, `WithObserver`, and `WithAfterFn` configure coordination.
 - `Metric` exposes busy, submitted, success, failure, and completed counters.

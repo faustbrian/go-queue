@@ -97,7 +97,7 @@ func TestValkeyPublisherQueueAtStoresEncodedJobInDelayStore(t *testing.T) {
 
 func TestValkeyPublisherQueueAtRejectsInvalidAdmission(t *testing.T) {
 	server := miniredis.RunT(t)
-	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("jobs"), WithMaxLength(1))
+	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("jobs"), WithDelayedMaxLength(1))
 	require.NoError(t, err)
 
 	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Time{}), queue.ErrInvalidDueTime)
@@ -106,7 +106,7 @@ func TestValkeyPublisherQueueAtRejectsInvalidAdmission(t *testing.T) {
 		job.AllowOption{}.WithRetryCount(-1)), job.ErrInvalidMessage)
 	assert.EqualError(t, publisher.QueueAt(t.Context(), nil, time.Now()), "valkeystream: queued message is required")
 	require.NoError(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()))
-	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()), queue.ErrMaxCapacity)
+	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()), queue.ErrDelayStoreFull)
 	require.NoError(t, publisher.Shutdown())
 	assert.ErrorIs(t, publisher.QueueAt(t.Context(), rawMessage("x"), time.Now()), queue.ErrQueueShutdown)
 }
@@ -164,6 +164,10 @@ type fakeDelayedTransport struct {
 	moves    []fakeMove
 	calls    int
 	maxBytes []int64
+}
+
+func (*fakeDelayedTransport) DelayedDepth(context.Context, string) (int64, error) {
+	return 0, nil
 }
 
 func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, time.Time, []byte) error {
@@ -365,4 +369,57 @@ func TestValkeyMoveDueDelayedAllowsABatchThatExactlyFillsTheByteBound(t *testing
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), moved, "a batch exactly at the bound is allowed")
 	assert.False(t, more)
+}
+
+// TestValkeyFarFutureDelayedJobsDoNotBlockReadyEnqueues fills a delay store
+// larger than the stream cap with far-future jobs: ready enqueues still
+// succeed, and only the delay store's own cap rejects more delayed jobs.
+func TestValkeyFarFutureDelayedJobsDoNotBlockReadyEnqueues(t *testing.T) {
+	server := miniredis.RunT(t)
+	publisher, err := NewPublisherE(WithAddress(server.Addr()), WithStreamName("jobs"),
+		WithMaxLength(5), WithDelayedMaxLength(20))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = publisher.Shutdown() })
+	farFuture := time.Now().AddDate(1, 0, 0)
+
+	for index := range 20 {
+		require.NoError(t, publisher.QueueAt(t.Context(), rawMessage("later"), farFuture), "delayed job %d", index)
+	}
+	require.NoError(t, publisher.Queue(rawMessage("now")), "far-future jobs must not fill the ready stream's cap")
+
+	err = publisher.QueueAt(t.Context(), rawMessage("later"), farFuture)
+	require.ErrorIs(t, err, queue.ErrDelayStoreFull)
+	require.ErrorIs(t, err, queue.ErrMaxCapacity, "the distinct error still matches the capacity sentinel")
+	key, err := streamqueue.DelayedKey("jobs")
+	require.NoError(t, err)
+	members, err := server.ZMembers(key)
+	require.NoError(t, err)
+	assert.Len(t, members, 20)
+}
+
+func TestValkeyStatsReportDelayedDepthAndMovedJobs(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker := newMiniredisDelayedWorker(t, server)
+	message := job.NewMessage(rawMessage("job"))
+	for range 3 {
+		require.NoError(t, worker.QueueAt(t.Context(), &message, time.Now().Add(-time.Second)))
+	}
+	for range 2 {
+		require.NoError(t, worker.QueueAt(t.Context(), &message, time.Now().AddDate(1, 0, 0)))
+	}
+
+	require.Eventually(t, func() bool {
+		stats, err := worker.Stats(t.Context())
+		return err == nil && stats.DelayedMoved == 3 && stats.DelayedDepth == 2
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestValkeyDelayedMaxLengthDefaultsAndValidation(t *testing.T) {
+	opts, err := newOptions(WithAddress("127.0.0.1:6379"))
+	require.NoError(t, err)
+	assert.Equal(t, streamqueue.DefaultDelayedMaxLength, opts.delayedMaxLength)
+	for _, value := range []int64{0, -1} {
+		_, err := newOptions(WithAddress("127.0.0.1:6379"), WithDelayedMaxLength(value))
+		require.ErrorIs(t, err, ErrInvalidConfiguration, "value %d", value)
+	}
 }

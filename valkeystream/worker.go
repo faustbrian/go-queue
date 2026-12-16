@@ -26,6 +26,7 @@ var _ core.DelayedWorker = (*Worker)(nil)
 type delayedTransport interface {
 	ScheduleDelayed(ctx context.Context, stream string, maxLength int64, at time.Time, body []byte) error
 	MoveDueDelayed(ctx context.Context, stream string, maxLength, maxBytes int64) (int64, bool, error)
+	DelayedDepth(ctx context.Context, stream string) (int64, error)
 }
 
 var newValkeyClient = valkey.NewClient
@@ -77,6 +78,11 @@ type Stats struct {
 	DeadLettered uint64
 	// SettlementFailures counts failed ack and dead-letter operations.
 	SettlementFailures uint64
+	// DelayedDepth is the number of jobs waiting in the stream's delay store,
+	// or zero when the transport has no delay store.
+	DelayedDepth int64
+	// DelayedMoved counts delayed jobs this worker process moved to the stream.
+	DelayedMoved uint64
 }
 
 type workerMetrics struct {
@@ -87,6 +93,7 @@ type workerMetrics struct {
 	acknowledged       atomic.Uint64
 	deadLettered       atomic.Uint64
 	settlementFailures atomic.Uint64
+	delayedMoved       atomic.Uint64
 }
 
 // NewWorker constructs a Valkey Streams worker and panics when configuration
@@ -181,8 +188,9 @@ func (w *Worker) Queue(task core.TaskMessage) error {
 
 // QueueAt holds task in the stream's delay store until at, then a worker of
 // the stream appends it for delivery. The admission command is bounded by ctx
-// and the configured command timeout. It returns ErrMaxCapacity when the
-// configured maximum length of waiting entries is reached. Delivery happens at
+// and the configured command timeout. It returns queue.ErrDelayStoreFull, which
+// also matches queue.ErrMaxCapacity, when the delay store holds the
+// WithDelayedMaxLength number of waiting jobs. Delivery happens at
 // or after at, normally within about a second, compared against the Valkey
 // server's clock. A stream name containing '}' without a valid hash tag returns
 // ErrUnsupported, because its delay store could not share the stream's slot.
@@ -215,7 +223,7 @@ func scheduleDelayed(
 	}
 	ctx, cancel := context.WithTimeout(ctx, opts.commandTimeout)
 	defer cancel()
-	return delayed.ScheduleDelayed(ctx, opts.stream, opts.maxLength, at, body)
+	return delayed.ScheduleDelayed(ctx, opts.stream, opts.delayedMaxLength, at, body)
 }
 
 // Stats returns an honest consumer-group snapshot and this worker's monotonic
@@ -234,6 +242,13 @@ func (w *Worker) Stats(ctx context.Context) (Stats, error) {
 		Acknowledged:       w.metrics.acknowledged.Load(),
 		DeadLettered:       w.metrics.deadLettered.Load(),
 		SettlementFailures: w.metrics.settlementFailures.Load(),
+		DelayedMoved:       w.metrics.delayedMoved.Load(),
+	}
+	if delayed, ok := w.transport.(delayedTransport); ok && delayedStreamSupported(w.opts.stream) {
+		stats.DelayedDepth, err = delayed.DelayedDepth(ctx, w.opts.stream)
+		if err != nil {
+			return Stats{}, err
+		}
 	}
 	if state.OldestPendingID != "" {
 		stats.OldestPendingAge, err = streamqueue.MessageAge(state.OldestPendingID, w.statusNow())
@@ -382,7 +397,7 @@ func (w *Worker) moveDelayedLoop(delayed delayedTransport) {
 func (w *Worker) moveDueDelayed(delayed delayedTransport) {
 	for w.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(w.ctx, w.opts.commandTimeout)
-		_, more, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength, w.opts.delayedMoveMaxBytes)
+		moved, more, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength, w.opts.delayedMoveMaxBytes)
 		cancel()
 		if err != nil {
 			if w.ctx.Err() == nil {
@@ -390,6 +405,7 @@ func (w *Worker) moveDueDelayed(delayed delayedTransport) {
 			}
 			return
 		}
+		w.metrics.delayedMoved.Add(uint64(max(moved, 0)))
 		if !more {
 			return
 		}
