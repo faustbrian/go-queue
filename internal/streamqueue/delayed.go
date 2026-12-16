@@ -23,8 +23,9 @@ const (
 	// DelayedMoveBatchSize bounds the entries one move command transfers.
 	DelayedMoveBatchSize int64 = 100
 	// DefaultDelayedMoveMaxBytes bounds the payload bytes one move command
-	// transfers, so a batch of large jobs cannot hold the server in one long
-	// script. A single job larger than the bound still moves, on its own.
+	// appends. The command reads due members one at a time, so it reads at
+	// most one member past the bound. A single job larger than the bound
+	// still moves, on its own.
 	DefaultDelayedMoveMaxBytes int64 = 4 << 20
 
 	delayedKeySuffix = ":delayed"
@@ -46,9 +47,10 @@ return 'ok'
 	// first enables effect replication, which Redis 5.0 to 6.2 need before a
 	// write that follows TIME; Redis 7 and Valkey treat the call as a no-op.
 	// KEYS[1] is the delay store and KEYS[2] the stream; ARGV is batch size,
-	// stream capacity and the batch byte bound. A batch stops before the job
-	// that would take its payload bytes over the bound, but always moves at
-	// least one job. The script returns the number moved and 1 when it stopped
+	// stream capacity and the batch byte bound. It fetches one due member per
+	// iteration, so a call holds and reads at most one member past the bound.
+	// A batch stops before the job that would take its payload bytes over the
+	// bound, but always moves at least one job. The script returns the number moved and 1 when it stopped
 	// at the count or byte bound, so more due jobs may be waiting, or 0 when
 	// nothing due is left or the stream is full. A full stream leaves the
 	// remaining members waiting. A member without an identifier is appended
@@ -59,14 +61,16 @@ redis.replicate_commands()
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local limit = tonumber(ARGV[1])
-local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, limit)
 local capacity = tonumber(ARGV[2])
 local maxBytes = tonumber(ARGV[3])
 local moved = 0
 local bytes = 0
 local more = 0
-for _, member in ipairs(due) do
+while moved < limit do
   if capacity > 0 and redis.call('XLEN', KEYS[2]) >= capacity then break end
+  local due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, 1)
+  local member = due[1]
+  if not member then break end
   local body = member
   local separator = string.find(member, ':', 1, true)
   if separator then body = string.sub(member, separator + 1) end

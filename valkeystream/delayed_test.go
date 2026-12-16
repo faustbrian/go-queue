@@ -152,33 +152,49 @@ func TestValkeyWorkerStartsNoMoverForAnUnsupportedStream(t *testing.T) {
 	assert.Zero(t, transport.callCount(), "a stream without a delay store must never be moved")
 }
 
+// fakeMove is one scripted MoveDueDelayed result.
+type fakeMove struct {
+	moved int64
+	more  bool
+}
+
 type fakeDelayedTransport struct {
 	*fakeTransport
-	mu    sync.Mutex
-	moves []int64
-	calls int
+	mu       sync.Mutex
+	moves    []fakeMove
+	calls    int
+	maxBytes []int64
 }
 
 func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, time.Time, []byte) error {
 	return nil
 }
 
-func (t *fakeDelayedTransport) MoveDueDelayed(context.Context, string, int64, int64) (int64, bool, error) {
+func (t *fakeDelayedTransport) MoveDueDelayed(
+	_ context.Context, _ string, _ int64, maxBytes int64,
+) (int64, bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.calls++
+	t.maxBytes = append(t.maxBytes, maxBytes)
 	if len(t.moves) == 0 {
 		return 0, false, errors.New("move failed")
 	}
-	moved := t.moves[0]
+	move := t.moves[0]
 	t.moves = t.moves[1:]
-	return moved, moved == streamqueue.DelayedMoveBatchSize, nil
+	return move.moved, move.more, nil
 }
 
 func (t *fakeDelayedTransport) callCount() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.calls
+}
+
+func (t *fakeDelayedTransport) recordedMaxBytes() []int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]int64(nil), t.maxBytes...)
 }
 
 func TestValkeyMoveDueDelayedDrainsFullBatchesAndLogsFailures(t *testing.T) {
@@ -188,7 +204,11 @@ func TestValkeyMoveDueDelayedDrainsFullBatchesAndLogsFailures(t *testing.T) {
 	opts.delayedPollInterval = time.Hour
 	transport := &fakeDelayedTransport{
 		fakeTransport: newFakeTransport(streamqueue.Delivery{}),
-		moves:         []int64{streamqueue.DelayedMoveBatchSize, streamqueue.DelayedMoveBatchSize, 3},
+		moves: []fakeMove{
+			{moved: streamqueue.DelayedMoveBatchSize, more: true},
+			{moved: streamqueue.DelayedMoveBatchSize, more: true},
+			{moved: 3},
+		},
 	}
 
 	worker := newWorkerForTransport(opts, transport)
@@ -271,4 +291,78 @@ func TestValkeyDelayedMoveMaxBytesMustBePositive(t *testing.T) {
 	opts, err := newOptions(WithAddress("127.0.0.1:6379"))
 	require.NoError(t, err)
 	assert.Equal(t, streamqueue.DefaultDelayedMoveMaxBytes, opts.delayedMoveMaxBytes)
+}
+
+// TestValkeyMoverFollowsMoreAndPassesTheByteBound scripts byte-limited batches
+// that move one job each and report more: one pass must keep calling until the
+// transport reports nothing left, passing the configured byte bound each time.
+func TestValkeyMoverFollowsMoreAndPassesTheByteBound(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	opts.delayedPollInterval = time.Hour
+	opts.delayedMoveMaxBytes = 12345
+	transport := &fakeDelayedTransport{
+		fakeTransport: newFakeTransport(streamqueue.Delivery{}),
+		moves:         []fakeMove{{moved: 1, more: true}, {moved: 1, more: true}, {moved: 1}},
+	}
+
+	worker := newWorkerForTransport(opts, transport)
+	t.Cleanup(func() { _ = worker.Shutdown() })
+
+	require.Eventually(t, func() bool { return transport.callCount() == 3 }, 5*time.Second, time.Millisecond,
+		"a pass must keep moving while batches stop short at the byte bound")
+	assert.Equal(t, []int64{12345, 12345, 12345}, transport.recordedMaxBytes())
+}
+
+// TestValkeyOnePassMovesEveryLargeDueJob drives one real mover pass over jobs
+// larger than half the byte bound and requires the delay store to empty.
+func TestValkeyOnePassMovesEveryLargeDueJob(t *testing.T) {
+	server := miniredis.RunT(t)
+	opts, err := newOptions(WithAddress(server.Addr()), WithStreamName("jobs"), WithDelayedMoveMaxBytes(4096),
+		WithBlockTime(10*time.Millisecond), WithRequestTimeout(50*time.Millisecond), WithLogger(queue.NewEmptyLogger()))
+	require.NoError(t, err)
+	opts.delayedPollInterval = time.Hour
+	client, err := valkey.NewClient(nativeClientOptions(opts))
+	require.NoError(t, err)
+	transport := newNativeTransport(client, opts.maxLength, job.DefaultMaxMessageBytes)
+	require.NoError(t, transport.EnsureGroup(t.Context(), opts.stream, opts.group))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	for index := range 12 {
+		message := job.NewMessage(rawMessage(fmt.Sprintf("%02d:%s", index, strings.Repeat("y", 3000))))
+		require.NoError(t, transport.ScheduleDelayed(t.Context(), "jobs", opts.maxLength, due, message.Bytes()))
+	}
+	worker := newWorkerForTransport(opts, transport)
+	t.Cleanup(func() { _ = worker.Shutdown() })
+	server.SetTime(due)
+
+	worker.moveDueDelayed(transport)
+
+	key, err := streamqueue.DelayedKey("jobs")
+	require.NoError(t, err)
+	assert.False(t, server.Exists(key), "one pass must drain every due job")
+	entries, err := server.Stream("jobs")
+	require.NoError(t, err)
+	assert.Len(t, entries, 12)
+}
+
+func TestValkeyMoveDueDelayedAllowsABatchThatExactlyFillsTheByteBound(t *testing.T) {
+	server := miniredis.RunT(t)
+	opts, err := newOptions(WithAddress(server.Addr()), WithStreamName("jobs"))
+	require.NoError(t, err)
+	client, err := valkey.NewClient(nativeClientOptions(opts))
+	require.NoError(t, err)
+	transport := newNativeTransport(client, opts.maxLength, job.DefaultMaxMessageBytes)
+	t.Cleanup(func() { _ = transport.Close() })
+	first := job.NewMessage(rawMessage("first"))
+	second := job.NewMessage(rawMessage("second job"))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, transport.ScheduleDelayed(t.Context(), "jobs", opts.maxLength, due, first.Bytes()))
+	require.NoError(t, transport.ScheduleDelayed(t.Context(), "jobs", opts.maxLength, due.Add(time.Second), second.Bytes()))
+	server.SetTime(due.Add(time.Minute))
+
+	moved, more, err := transport.MoveDueDelayed(t.Context(), "jobs", opts.maxLength,
+		int64(len(first.Bytes())+len(second.Bytes())))
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), moved, "a batch exactly at the bound is allowed")
+	assert.False(t, more)
 }

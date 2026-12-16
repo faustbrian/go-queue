@@ -86,15 +86,16 @@ milliseconds.
 Every worker of the stream moves due jobs into the stream about once a second,
 in batches of 100, with one atomic script that appends each job and removes it
 from the set, so concurrent workers never append a job twice. Each batch also
-stops before the job that would take its payload over 4 MiB, so a run of large
-jobs cannot hold the server in one long script; `WithDelayedMoveMaxBytes`
-changes that bound. A single job larger than the bound still moves, on its own.
-A job is therefore delivered at or after its due time, normally within a second
-plus the read block time. The move script compares due times with the server's
-`TIME`, so every worker uses one clock; the producer rounds the due time up to
-the next millisecond, so a job is never moved early. Keep producer clocks
-synchronized with the server for an accurate delay. A delayed job waits until a
-worker of its stream runs.
+stops before the job that would take its payload over 4 MiB;
+`WithDelayedMoveMaxBytes` changes that bound. The script fetches one due job at
+a time, so a call reads at most one job past the bound and holds one batch of
+payload, not a full batch of 100 large jobs. A single job larger than the bound
+still moves, on its own. A job is therefore delivered at or after its due time,
+normally within a second plus the read block time. The move script compares due
+times with the server's `TIME`, so every worker uses one clock; the producer
+rounds the due time up to the next millisecond, so a job is never moved early.
+Keep producer clocks synchronized with the server for an accurate delay. A
+delayed job waits until a worker of its stream runs.
 
 A positive `WithMaxLength` bounds both the number of waiting jobs, where a full
 set returns `ErrMaxCapacity` at admission, and the stream, where a full stream
@@ -120,6 +121,7 @@ leaves due jobs waiting until it has room. Delayed jobs are not visible in
 | `WithGroup` | `golang-queue` | Consumer group created from ID `0` |
 | `WithConsumer` | `queue-PID` | Stable, non-empty worker identity |
 | `WithMaxLength` | 10,000 | Positive hard source-stream admission capacity |
+| `WithDelayedMoveMaxBytes` | 4 MiB | Positive payload bound for one move of due delayed jobs; a larger single job still moves alone |
 | `WithRecordRetention` | Disabled | Positive exact maximum for failure and dead-letter streams |
 | `WithReadBatchSize` | 16 | 1 through 256 |
 | `WithReclaim` | idle 30 seconds, interval 5 seconds, batch 16 | All positive; batch at most 256 |

@@ -396,3 +396,43 @@ func TestRedisDelayedMoveMaxBytesMustBePositive(t *testing.T) {
 		require.ErrorIs(t, err, queue.ErrInvalidConfiguration, "value %d", value)
 	}
 }
+
+// TestRedisOnePassMovesEveryLargeDueJob runs one mover pass with jobs larger
+// than half the byte bound, so every call moves a single job: the pass must
+// keep calling while the script reports more and empty the delay store.
+func TestRedisOnePassMovesEveryLargeDueJob(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(4096))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	for index := range 12 {
+		message := job.NewMessage(rawMessage(fmt.Sprintf("%02d:%s", index, strings.Repeat("y", 3000))))
+		require.NoError(t, worker.QueueAt(t.Context(), &message, due))
+	}
+	server.SetTime(due)
+
+	worker.moveDueDelayedEntries(t.Context())
+
+	assert.Zero(t, waitingLength(t, client), "one pass must drain every due job")
+	assert.Equal(t, int64(12), streamLength(t, client))
+}
+
+// TestRedisMoveDueAllowsABatchThatExactlyFillsTheByteBound moves two jobs
+// whose bodies add up to exactly the bound in one call.
+func TestRedisMoveDueAllowsABatchThatExactlyFillsTheByteBound(t *testing.T) {
+	server := miniredis.RunT(t)
+	first := job.NewMessage(rawMessage("first"))
+	second := job.NewMessage(rawMessage("second job"))
+	exact := int64(len(first.Bytes()) + len(second.Bytes()))
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(exact))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, worker.QueueAt(t.Context(), &first, due))
+	require.NoError(t, worker.QueueAt(t.Context(), &second, due.Add(time.Second)))
+	server.SetTime(due.Add(time.Minute))
+
+	moved, more, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), moved, "a batch exactly at the bound is allowed")
+	assert.False(t, more)
+	assert.Equal(t, int64(2), streamLength(t, client))
+}
