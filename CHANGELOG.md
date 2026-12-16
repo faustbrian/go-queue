@@ -28,6 +28,13 @@ versioning and Keep a Changelog structure.
     drops to 100,000: keep the old limit with `WithDelayedMaxLength(N)`.
   - Valkey Streams with `WithMaxLength` above 100,000: keep the old limit with
     `WithDelayedMaxLength(N)`.
+- Valkey Streams users on the default `WithMaxLength` of 10,000 now get a
+  delay store that holds up to 100,000 jobs, which can raise server memory
+  use. Lower it with `WithDelayedMaxLength`.
+- `QueueAt` on a full delay store now returns `ErrDelayStoreFull`, which wraps
+  `ErrMaxCapacity`, where v2.3.0 returned `ErrMaxCapacity` itself. Callers
+  that compare with `== ErrMaxCapacity` must switch to
+  `errors.Is(err, ErrMaxCapacity)`.
 
 ## 2.3.0 - 2026-12-16
 
