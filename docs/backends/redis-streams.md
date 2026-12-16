@@ -127,10 +127,14 @@ returns `ErrUnsupported` for it. Each score is the due time in Unix
 milliseconds.
 
 Like reclaim, delayed dispatch needs Redis 6.2 or later. Every worker of the
-stream moves due jobs into the stream about once a second,
-in batches of 100, with one atomic script that appends each job and removes it
-from the set, so concurrent workers never append a job twice. A job is
-therefore delivered at or after its due time, normally within a second plus
+stream moves due jobs into the stream about once a second, in batches of 100,
+with one atomic script that appends each job and removes it from the set, so
+concurrent workers never append a job twice. Each batch also stops before the
+job that would take its payload over 4 MiB; `WithDelayedMoveMaxBytes` changes
+that bound. The script fetches one due job at a time, so a call reads at most
+one job past the bound and holds one batch of payload, not a full batch of 100
+large jobs. A single job larger than the bound still moves, on its own. A job
+is therefore delivered at or after its due time, normally within a second plus
 the read block time. The move script compares due times with the server's
 `TIME`, so every worker uses one clock; the producer rounds the due time up to
 the next millisecond, so a job is never moved early. Keep producer clocks

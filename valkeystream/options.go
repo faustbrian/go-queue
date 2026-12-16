@@ -11,6 +11,7 @@ import (
 
 	"github.com/faustbrian/go-queue/v2"
 	"github.com/faustbrian/go-queue/v2/core"
+	"github.com/faustbrian/go-queue/v2/internal/streamqueue"
 	"github.com/faustbrian/go-queue/v2/management"
 )
 
@@ -58,6 +59,7 @@ type options struct {
 	runFunc                 func(context.Context, core.TaskMessage) error
 	management              *management.StatusMetadata
 	replayDestinations      map[string]struct{}
+	delayedMoveMaxBytes     int64
 }
 
 // DeliveryAttemptLimitResolver selects the terminal broker-delivery ceiling
@@ -201,6 +203,17 @@ func WithGroup(name string) Option {
 func WithConsumer(name string) Option {
 	return func(opts *options) error {
 		opts.consumer = strings.TrimSpace(name)
+		return nil
+	}
+}
+
+// WithDelayedMoveMaxBytes bounds the payload bytes one move of due delayed
+// jobs appends to the stream in a single script call; the default is 4 MiB.
+// A job larger than the bound still moves, on its own. The value must be
+// positive.
+func WithDelayedMoveMaxBytes(maxBytes int64) Option {
+	return func(opts *options) error {
+		opts.delayedMoveMaxBytes = maxBytes
 		return nil
 	}
 }
@@ -378,6 +391,7 @@ func newOptions(option ...Option) (options, error) {
 		group:               "golang-queue",
 		consumer:            fmt.Sprintf("go-queue-%d", os.Getpid()),
 		maxLength:           10_000,
+		delayedMoveMaxBytes: streamqueue.DefaultDelayedMoveMaxBytes,
 		readBatchSize:       16,
 		reclaimMinIdle:      30 * time.Second,
 		reclaimInterval:     5 * time.Second,
@@ -425,6 +439,7 @@ func (opts options) validate() error {
 		{opts.group == "", "group"},
 		{opts.consumer == "", "consumer"},
 		{opts.maxLength <= 0, "maximum stream length"},
+		{opts.delayedMoveMaxBytes <= 0, "delayed move byte bound"},
 		{opts.recordMaxLength < 0, "record retention"},
 		{opts.readBatchSize <= 0 || opts.readBatchSize > maxReadBatchSize, "read batch size"},
 		{opts.reclaimMinIdle <= 0, "reclaim minimum idle time"},

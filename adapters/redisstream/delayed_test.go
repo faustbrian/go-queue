@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -90,7 +91,7 @@ func delayedKey(t *testing.T, stream string) string {
 func moveDueAt(t *testing.T, server *miniredis.Miniredis, worker *Worker, now time.Time) int64 {
 	t.Helper()
 	server.SetTime(now)
-	moved, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+	moved, _, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
 	require.NoError(t, err)
 	return moved
 }
@@ -235,9 +236,9 @@ func TestRedisMoveDueFailureIsLoggedAndRetriedNextPass(t *testing.T) {
 	worker := &Worker{
 		stop: make(chan struct{}),
 		opts: newOptions(WithLogger(logger)),
-		moveDueDelayed: func(context.Context) (int64, error) {
+		moveDueDelayed: func(context.Context) (int64, bool, error) {
 			calls++
-			return 0, errors.New("script failed")
+			return 0, false, errors.New("script failed")
 		},
 	}
 
@@ -308,4 +309,130 @@ func TestRedisQueueThroughQueueAtDeliversToHandler(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("delayed task was not handled")
 	}
+}
+
+func streamBodies(t *testing.T, client *redis.Client) []string {
+	t.Helper()
+	entries, err := client.XRange(t.Context(), "jobs", "-", "+").Result()
+	require.NoError(t, err)
+	bodies := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		body, ok := entry.Values[streamBodyField].(string)
+		require.True(t, ok)
+		bodies = append(bodies, body)
+	}
+	return bodies
+}
+
+// TestRedisMoveDueBoundsEachCallByBytesAndMovesEveryJob mixes small and large
+// payloads under a small byte cap: every move call stays within the cap
+// unless it moves a single job, and all due jobs arrive once, in due order.
+func TestRedisMoveDueBoundsEachCallByBytesAndMovesEveryJob(t *testing.T) {
+	server := miniredis.RunT(t)
+	const maxBytes = 4096
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(maxBytes))
+	base := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	var want []string
+	for index := range 30 {
+		size := 100
+		if index%3 == 0 {
+			size = 1500
+		}
+		message := job.NewMessage(rawMessage(fmt.Sprintf("%02d:%s", index, strings.Repeat("x", size))))
+		require.NoError(t, worker.QueueAt(t.Context(), &message, base.Add(time.Duration(index)*time.Second)))
+		want = append(want, string(message.Bytes()))
+	}
+	server.SetTime(base.Add(time.Hour))
+
+	calls := 0
+	for {
+		before := len(streamBodies(t, client))
+		moved, more, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+		require.NoError(t, err)
+		calls++
+		added := streamBodies(t, client)[before:]
+		require.Len(t, added, int(moved))
+		size := 0
+		for _, body := range added {
+			size += len(body)
+		}
+		if moved > 1 {
+			assert.LessOrEqual(t, size, maxBytes, "call %d moved %d bytes", calls, size)
+		}
+		if !more {
+			break
+		}
+		require.Less(t, calls, 100, "the mover did not finish")
+	}
+	assert.Greater(t, calls, 1, "the byte cap must split the due jobs over several calls")
+	assert.Equal(t, want, streamBodies(t, client), "every job moves once, in due order")
+	assert.Zero(t, waitingLength(t, client))
+}
+
+func TestRedisMoveDueMovesAJobLargerThanTheByteCapOnItsOwn(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(64))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	large := job.NewMessage(rawMessage(strings.Repeat("L", 500)))
+	small := job.NewMessage(rawMessage("small"))
+	require.NoError(t, worker.QueueAt(t.Context(), &large, due))
+	require.NoError(t, worker.QueueAt(t.Context(), &small, due.Add(time.Second)))
+	server.SetTime(due.Add(time.Minute))
+
+	moved, more, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), moved, "an oversized job still moves, alone")
+	assert.True(t, more)
+	moved, more, err = worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), moved)
+	assert.False(t, more)
+	assert.Equal(t, []string{string(large.Bytes()), string(small.Bytes())}, streamBodies(t, client))
+}
+
+func TestRedisDelayedMoveMaxBytesMustBePositive(t *testing.T) {
+	for _, value := range []int64{0, -1} {
+		_, err := NewWorkerE(WithAddr("127.0.0.1:1"), WithDelayedMoveMaxBytes(value))
+		require.ErrorIs(t, err, queue.ErrInvalidConfiguration, "value %d", value)
+	}
+}
+
+// TestRedisOnePassMovesEveryLargeDueJob runs one mover pass with jobs larger
+// than half the byte bound, so every call moves a single job: the pass must
+// keep calling while the script reports more and empty the delay store.
+func TestRedisOnePassMovesEveryLargeDueJob(t *testing.T) {
+	server := miniredis.RunT(t)
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(4096))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	for index := range 12 {
+		message := job.NewMessage(rawMessage(fmt.Sprintf("%02d:%s", index, strings.Repeat("y", 3000))))
+		require.NoError(t, worker.QueueAt(t.Context(), &message, due))
+	}
+	server.SetTime(due)
+
+	worker.moveDueDelayedEntries(t.Context())
+
+	assert.Zero(t, waitingLength(t, client), "one pass must drain every due job")
+	assert.Equal(t, int64(12), streamLength(t, client))
+}
+
+// TestRedisMoveDueAllowsABatchThatExactlyFillsTheByteBound moves two jobs
+// whose bodies add up to exactly the bound in one call.
+func TestRedisMoveDueAllowsABatchThatExactlyFillsTheByteBound(t *testing.T) {
+	server := miniredis.RunT(t)
+	first := job.NewMessage(rawMessage("first"))
+	second := job.NewMessage(rawMessage("second job"))
+	exact := int64(len(first.Bytes()) + len(second.Bytes()))
+	worker, client := newDelayedWorker(t, server, WithDelayedMoveMaxBytes(exact))
+	due := time.Date(2030, time.July, 1, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, worker.QueueAt(t.Context(), &first, due))
+	require.NoError(t, worker.QueueAt(t.Context(), &second, due.Add(time.Second)))
+	server.SetTime(due.Add(time.Minute))
+
+	moved, more, err := worker.moveDue(t.Context(), delayedKey(t, "jobs"))
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), moved, "a batch exactly at the bound is allowed")
+	assert.False(t, more)
+	assert.Equal(t, int64(2), streamLength(t, client))
 }

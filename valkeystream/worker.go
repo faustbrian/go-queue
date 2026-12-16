@@ -25,7 +25,7 @@ var _ core.DelayedWorker = (*Worker)(nil)
 // dispatch. Transports without it make QueueAt return ErrUnsupported.
 type delayedTransport interface {
 	ScheduleDelayed(ctx context.Context, stream string, maxLength int64, at time.Time, body []byte) error
-	MoveDueDelayed(ctx context.Context, stream string, maxLength int64) (int64, error)
+	MoveDueDelayed(ctx context.Context, stream string, maxLength, maxBytes int64) (int64, bool, error)
 }
 
 var newValkeyClient = valkey.NewClient
@@ -382,7 +382,7 @@ func (w *Worker) moveDelayedLoop(delayed delayedTransport) {
 func (w *Worker) moveDueDelayed(delayed delayedTransport) {
 	for w.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(w.ctx, w.opts.commandTimeout)
-		moved, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength)
+		_, more, err := delayed.MoveDueDelayed(ctx, w.opts.stream, w.opts.maxLength, w.opts.delayedMoveMaxBytes)
 		cancel()
 		if err != nil {
 			if w.ctx.Err() == nil {
@@ -390,7 +390,7 @@ func (w *Worker) moveDueDelayed(delayed delayedTransport) {
 			}
 			return
 		}
-		if moved < streamqueue.DelayedMoveBatchSize {
+		if !more {
 			return
 		}
 	}

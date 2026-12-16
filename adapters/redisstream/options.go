@@ -47,6 +47,14 @@ type options struct {
 	replayInvalid          bool
 	recordMaxLength        int64
 	recordRetentionInvalid bool
+	delayedMoveMaxBytes    int64
+}
+
+func (o options) validateDelayed() error {
+	if o.delayedMoveMaxBytes <= 0 {
+		return fmt.Errorf("%w: delayed move byte bound must be positive", queue.ErrInvalidConfiguration)
+	}
+	return nil
 }
 
 func (o options) validateDeadLetter() error {
@@ -142,6 +150,16 @@ func WithManagementStatus(metadata management.StatusMetadata) Option {
 func WithAddr(addr string) Option {
 	return func(w *options) {
 		w.addr = addr
+	}
+}
+
+// WithDelayedMoveMaxBytes bounds the payload bytes one move of due delayed
+// jobs appends to the stream in a single script call; the default is
+// streamqueue.DefaultDelayedMoveMaxBytes, 4 MiB. A job larger than the bound
+// still moves, on its own. The value must be positive.
+func WithDelayedMoveMaxBytes(maxBytes int64) Option {
+	return func(w *options) {
+		w.delayedMoveMaxBytes = maxBytes
 	}
 }
 
@@ -293,6 +311,7 @@ func newOptions(opts ...Option) options {
 		reclaimBatchSize:    16,
 		maxDeliveryAttempts: 5,
 		commandTimeout:      5 * time.Second,
+		delayedMoveMaxBytes: streamqueue.DefaultDelayedMoveMaxBytes,
 	}
 
 	// Loop through each option

@@ -70,3 +70,17 @@ func TestDelayedScoreRoundsUpToTheNextMillisecond(t *testing.T) {
 		"a due time at x.5 ms must not become due at x ms")
 	assert.Equal(t, "1893553445679", DelayedScore(whole.Add(time.Nanosecond)))
 }
+
+// TestMoveDueDelayedScriptReadsOneMemberPerIteration pins the script shape that
+// bounds what one call reads: a single due member is fetched inside the loop,
+// never a whole batch up front. miniredis cannot measure script memory, so the
+// shape is the evidence.
+func TestMoveDueDelayedScriptReadsOneMemberPerIteration(t *testing.T) {
+	loop := strings.Index(MoveDueDelayedScript, "while moved < limit do")
+	fetch := strings.Index(MoveDueDelayedScript, "redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now, 'LIMIT', 0, 1)")
+
+	require.GreaterOrEqual(t, loop, 0, "the script must loop over members")
+	require.Greater(t, fetch, loop, "the single-member fetch must sit inside the loop")
+	assert.Equal(t, 1, strings.Count(MoveDueDelayedScript, "ZRANGEBYSCORE"))
+	assert.NotContains(t, MoveDueDelayedScript, "'LIMIT', 0, limit")
+}
