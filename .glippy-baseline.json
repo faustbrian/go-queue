@@ -373,6 +373,13 @@
       "count": 1
     },
     {
+      "rule_id": "nil-flow",
+      "path": "nsq/settlement_test.go",
+      "message_key": "nil-map-write",
+      "source_fingerprint": "6ab86a6bbfa47f5c7e0cb3aca167354e62d19e54ffaa003ccd508971d58e18ae",
+      "count": 1
+    },
+    {
       "rule_id": "mixed-atomic-access",
       "path": "nsq/worker_test.go",
       "message_key": "mixed-atomic-access",
