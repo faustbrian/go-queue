@@ -51,6 +51,62 @@
       "count": 2
     },
     {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "1258408cb1cb754c16dc1b9b74e8195d16e1a6a8ab4665d7dc9980c4f7220ce8",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "5d04a1efc2bee8929422dc6479931502a9dc129602cd6c5012a1d5ddc3e1b1a9",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "6c9becbd5fbf2d89b61bed6fa20839287d2e0a0a4dfe433834c1a2cd4e103030",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "8ee872c1b535732cbebcf5afeff9e273b17a6f10d059bf52405e5ebf474b0798",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "98474cefb1aa3b3e97357913f1b049fd56dbe65cedda8634b87e6c913da54600",
+      "count": 3
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "cfdea3b598bb4107800577f95a11ce76b5fb5bf6b0d33bd97ba3c1bb4aea59d5",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-stored-context",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "nostoredcontext",
+      "source_fingerprint": "179fd2605012582cfce6961d5703cbf7272638be4b49f945c3ce0642f35e6fbc",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "adapters/redisstream/redis.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
+      "count": 1
+    },
+    {
       "rule_id": "missing-enum-switch-case",
       "path": "adapters/redisstream/redis.go",
       "message_key": "missing-cases",
@@ -76,6 +132,20 @@
       "path": "benchmark_test.go",
       "message_key": "nil-field-access",
       "source_fingerprint": "5e12360ec543aa5dc7af90fc6ae1526cb0b57dd9cc7fa31e183da3e51092e07b",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "cmd/semvercheck/main.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "d3302dd88cdf06ed3159ec542dba3e1b16ed4ffec4fc65780c66fc50c76736ea",
+      "count": 2
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "cmd/semvercheck/main.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "efca612efff157f1b5c0d11adcffb0cc7ed7d1305c6c6d629b4b5cb29a2b00ef",
       "count": 1
     },
     {
@@ -142,9 +212,37 @@
       "count": 1
     },
     {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "examples/inmemory/main.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "396a682128610b325b844e7357a5efe119c65002a9ded721a3da472824951da2",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "examples/redis/main.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "396a682128610b325b844e7357a5efe119c65002a9ded721a3da472824951da2",
+      "count": 2
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "examples/valkey/main.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "55f8d7b59799085fb05a85b0e4cab8f2c92fabde83009292d70baf7f4a9dda04",
+      "count": 1
+    },
+    {
       "rule_id": "exit-after-defer",
       "path": "examples/valkey/main.go",
       "message_key": "exit-after-defer",
+      "source_fingerprint": "396a682128610b325b844e7357a5efe119c65002a9ded721a3da472824951da2",
+      "count": 3
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "examples/valkey/main.go",
+      "message_key": "noprocesscontrol",
       "source_fingerprint": "396a682128610b325b844e7357a5efe119c65002a9ded721a3da472824951da2",
       "count": 3
     },
@@ -160,6 +258,34 @@
       "path": "internal/streamqueue/semantics_test.go",
       "message_key": "nil-method-call",
       "source_fingerprint": "efafd2c375c05154d65f298b1fb627fe37477e3fe819f91b2d2980c48e490361",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "internal/testutil/streamconformance/conformance.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "dd4dd060d1068db52a51ddcb8f840c0d49ba16ce834119f631542797a262cd46",
+      "count": 2
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "job/job.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "13395cf94f7229779a6f72186fca65431786a80323b781e40692ece0d0572c41",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "job/job.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "17b0baf3de215b30ac0825f746ce461e6b0478dcb4386acd00a26abfcd4f1882",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "job/job.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "da80add380f742b0022d2ee04e96469d07b9ccd74393e9d23eeb0093a84bc51c",
       "count": 1
     },
     {
@@ -373,6 +499,20 @@
       "count": 1
     },
     {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "nats/nats.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "nsq/nsq.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
+      "count": 1
+    },
+    {
       "rule_id": "nil-flow",
       "path": "nsq/settlement_test.go",
       "message_key": "nil-map-write",
@@ -385,6 +525,27 @@
       "message_key": "mixed-atomic-access",
       "source_fingerprint": "0ee6eda00e61c4ca03aae09d0273511fa9f10e946ba85c048fa3ef889879ba2b",
       "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "pool.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "01cbe3537b57fbd7dd8bff7bd7d4ae5f3c196f263074b0c30e857b1051e60111",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "queue.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "0b245fb3f25d14360d8ae56443c9fb5ef6ab7220246f51bd2de2b1f6a0f8ed5a",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "queue.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "3249f2d17dda52ba52650d66f8c404f013b4a8234b8ccdd00609e402c29567d1",
+      "count": 2
     },
     {
       "rule_id": "exit-after-defer",
@@ -415,6 +576,27 @@
       "count": 1
     },
     {
+      "rule_id": "context/no-background",
+      "path": "redisdb/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "3b9c3379887c7b9bef913ac3fde8abaca940e7573e559269146e428544b2fd5c",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "redisdb/redis.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "98474cefb1aa3b3e97357913f1b049fd56dbe65cedda8634b87e6c913da54600",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "redisdb/redis.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
+      "count": 1
+    },
+    {
       "rule_id": "call-without-context",
       "path": "redisdb/worker_test.go",
       "message_key": "call-without-context",
@@ -436,10 +618,24 @@
       "count": 1
     },
     {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "ring.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "2af17c51d0270510e0125574c61e3123af922e169090427b814a26d21f3303e7",
+      "count": 1
+    },
+    {
       "rule_id": "nil-flow",
       "path": "settlement_test.go",
       "message_key": "nil-method-call",
       "source_fingerprint": "64a6aad2c3f32f0a9fb992ec3e64baa5e46e85fe49e1ffb033618de0157c8cd4",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "thread.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "07446898641629bb01cedc7a3afe4409cfeb044c60c94b6b8ff03741ff11819a",
       "count": 1
     },
     {
@@ -531,6 +727,69 @@
       "path": "valkeystream/options_test.go",
       "message_key": "nil-method-call",
       "source_fingerprint": "dc01214da0f00ee91ba0f04a9f365f5e81abf0f4d0181192575eb988b865c2a9",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/publisher.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "0ba9d15cea08fe6919609808ac65624378858a3348fe69779ea6fbf2d3f31194",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/publisher.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "d7e0e9c551f49d608af718c9642c8f7d0a225731d245b1e40672146893664774",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/worker.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "39e7fe6ef999c6f2ec56f4a9785c8f51884c5d0a32126d78c3ad8aeec2ffc25c",
+      "count": 2
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/worker.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "3b9c3379887c7b9bef913ac3fde8abaca940e7573e559269146e428544b2fd5c",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/worker.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "717ef2e010cf6ecd95034f543dd356652ed802409cea60aeb8e26bcb6b49aa62",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/worker.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "98474cefb1aa3b3e97357913f1b049fd56dbe65cedda8634b87e6c913da54600",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "valkeystream/worker.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "b9b979690798dd402a015cfce8078ef0fa90a0956da98e03f39ef19d43b3511a",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-stored-context",
+      "path": "valkeystream/worker.go",
+      "message_key": "nostoredcontext",
+      "source_fingerprint": "74dcd443a85fc9e51fa5b74c07cbe466e69fe29b425a97985d297c698858883e",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "valkeystream/worker.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
       "count": 1
     },
     {

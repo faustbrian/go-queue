@@ -2,6 +2,34 @@
   "schema_version": 2,
   "entries": [
     {
+      "rule_id": "context/no-background",
+      "path": "adapter.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "32425f72a28e3a09e074556396d7539e2687b41713b246aaf16351da7fa81d24",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapter.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "633b316c3b7c3751716103c23d0faa21474d455e79e4936576c0ac4f0030e462",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-background",
+      "path": "adapter.go",
+      "message_key": "nobackground",
+      "source_fingerprint": "d5177217647b6c676b74a2852e2969de584432bfea7697047ae6711c763c0611",
+      "count": 1
+    },
+    {
+      "rule_id": "context/no-stored-context",
+      "path": "adapter.go",
+      "message_key": "nostoredcontext",
+      "source_fingerprint": "2623da9d0ea3e2ea6ca3240f9e90bd46409d2999e68c7018e28432bb4d379b92",
+      "count": 1
+    },
+    {
       "rule_id": "missing-enum-switch-case",
       "path": "adapter.go",
       "message_key": "missing-cases",
@@ -13,6 +41,13 @@
       "path": "adapter_contract_test.go",
       "message_key": "missing-cases",
       "source_fingerprint": "2a38ab684cc561b4e444b5370b80e9c71c485cd13f5878413796f29dd986ba13",
+      "count": 1
+    },
+    {
+      "rule_id": "lifecycle/no-process-control",
+      "path": "rabbitmq.go",
+      "message_key": "noprocesscontrol",
+      "source_fingerprint": "b8e43c7388708c16112626f6aebd9e004c124d9883e37c9a7a3ef9f503a9ced0",
       "count": 1
     }
   ]
