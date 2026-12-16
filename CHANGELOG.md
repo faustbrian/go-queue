@@ -7,12 +7,6 @@ versioning and Keep a Changelog structure.
 
 ### Added
 
-- `WithDelayedMoveMaxBytes` on the Redis Streams and Valkey Streams workers
-  bounds the payload bytes one move of due delayed jobs appends to the stream,
-  4 MiB by default. A batch stops before the job that would cross the bound,
-  and the move script now fetches one due job at a time, so a call reads at
-  most one job past the bound instead of loading up to 100 MiB of large jobs.
-  A single job larger than the bound still moves, on its own.
 - `WithDelayedMaxLength` on the Redis Streams and Valkey Streams workers and
   the Valkey Streams publisher gives the delay store its own capacity, 100,000
   waiting jobs by default, instead of sharing the stream's `WithMaxLength`. A
@@ -34,6 +28,17 @@ versioning and Keep a Changelog structure.
     drops to 100,000: keep the old limit with `WithDelayedMaxLength(N)`.
   - Valkey Streams with `WithMaxLength` above 100,000: keep the old limit with
     `WithDelayedMaxLength(N)`.
+
+## 2.3.0 - 2026-12-16
+
+### Added
+
+- `WithDelayedMoveMaxBytes` on the Redis Streams and Valkey Streams workers
+  bounds the payload bytes one move of due delayed jobs appends to the stream,
+  4 MiB by default. A batch stops before the job that would cross the bound,
+  and the move script now fetches one due job at a time, so a call reads at
+  most one job past the bound instead of loading up to 100 MiB of large jobs.
+  A single job larger than the bound still moves, on its own.
 
 ## 2.2.0 - 2026-12-15
 
