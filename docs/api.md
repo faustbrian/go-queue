@@ -136,8 +136,10 @@ mandatory confirmed publish and terminal policy. `WithReconnectConfig` remains
 only for source compatibility and does not override native recovery.
 
 Redis Streams exposes `Worker.Stats(context.Context)`. Its result reports
-consumer-group `Depth`, `Pending`, `Lag`, whether lag is known, and
-`OldestJobAge`. `Depth` is `-1` when Redis reports indeterminate lag.
+consumer-group `Depth`, `Pending`, `Lag`, whether lag is known,
+`OldestJobAge`, `DelayedDepth`, the jobs waiting in the delay store, and
+`DelayedMoved`, the delayed jobs this Worker has moved to the stream since it started; it may undercount after an ambiguous move error, so sum it across workers for a fleet view. `Depth` is `-1` when Redis reports
+indeterminate lag.
 `WithRecordRetention` deliberately enables exact maximum-count retention for
 failure and dead-letter streams; it is independent of source `WithMaxLength`.
 A positive source `WithMaxLength` is a hard direct-enqueue capacity and never
@@ -179,9 +181,9 @@ these signatures.
   starts the coordinator and uses `ReleaseContext` during service shutdown.
 
 `valkeystream.Worker.Stats(context.Context)` reports `Depth`, `Pending`, `Lag`,
-`LagKnown`, `OldestPendingAge`, and monotonic local `Enqueued`, `Delivered`,
-`Reclaimed`, `Retries`, `Acknowledged`, `DeadLettered`, and
-`SettlementFailures` counters. See the [complete Valkey guide](backends/valkey-streams.md).
+`LagKnown`, `OldestPendingAge`, `DelayedDepth`, and monotonic local
+`Enqueued`, `Delivered`, `Reclaimed`, `Retries`, `Acknowledged`,
+`DeadLettered`, `SettlementFailures`, and `DelayedMoved` counters. See the [complete Valkey guide](backends/valkey-streams.md).
 
 ## Management package
 

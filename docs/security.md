@@ -24,9 +24,10 @@ responsibilities.
 
 Redis Pub/Sub, Core NATS, NSQ, and the RabbitMQ adapter do not
 expose durable depth or retention controls through their Go APIs. Redis Streams direct admission is
-bounded only when a positive `WithMaxLength` is configured; administrative
+bounded only when a positive `WithMaxLength` is configured; its delay store is
+bounded by `WithDelayedMaxLength`, 100,000 by default, unless set to zero; administrative
 cross-key admission remains subject to documented race overrun. Valkey bounds source admission,
-individual reads, reclaim scans, payloads, buffers, pools, waits, and attempts,
+the delay store through `WithDelayedMaxLength`, individual reads, reclaim scans, payloads, buffers, pools, waits, and attempts,
 but server memory and management-record retention remain operator
 responsibilities.
 Configure broker-side quotas, retention, dead-lettering, and connection limits.

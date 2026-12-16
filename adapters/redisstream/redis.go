@@ -104,7 +104,9 @@ type Stats struct {
 	OldestJobAge time.Duration
 	// DelayedDepth is the number of jobs waiting in the stream's delay store.
 	DelayedDepth int64
-	// DelayedMoved counts delayed jobs this worker process moved to the stream.
+	// DelayedMoved counts delayed jobs this Worker moved to the stream since
+	// it started. It may undercount after an ambiguous move error; sum it
+	// across workers for a fleet view.
 	DelayedMoved uint64
 }
 

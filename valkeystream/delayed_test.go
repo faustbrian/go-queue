@@ -164,10 +164,12 @@ type fakeDelayedTransport struct {
 	moves    []fakeMove
 	calls    int
 	maxBytes []int64
+	depth    int64
+	depthErr error
 }
 
-func (*fakeDelayedTransport) DelayedDepth(context.Context, string) (int64, error) {
-	return 0, nil
+func (t *fakeDelayedTransport) DelayedDepth(context.Context, string) (int64, error) {
+	return t.depth, t.depthErr
 }
 
 func (*fakeDelayedTransport) ScheduleDelayed(context.Context, string, int64, time.Time, []byte) error {
@@ -422,4 +424,22 @@ func TestValkeyDelayedMaxLengthDefaultsAndValidation(t *testing.T) {
 		_, err := newOptions(WithAddress("127.0.0.1:6379"), WithDelayedMaxLength(value))
 		require.ErrorIs(t, err, ErrInvalidConfiguration, "value %d", value)
 	}
+}
+
+func TestValkeyStatsReportsADelayStoreDepthFailure(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	opts.delayedPollInterval = time.Hour
+	depthErr := errors.New("zcard failed")
+	transport := &fakeDelayedTransport{
+		fakeTransport: newFakeTransport(streamqueue.Delivery{}),
+		moves:         []fakeMove{{}},
+		depthErr:      depthErr,
+	}
+	worker := newWorkerForTransport(opts, transport)
+	t.Cleanup(func() { _ = worker.Shutdown() })
+
+	stats, err := worker.Stats(t.Context())
+
+	require.ErrorIs(t, err, depthErr)
+	assert.Equal(t, Stats{}, stats)
 }

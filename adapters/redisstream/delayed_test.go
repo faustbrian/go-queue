@@ -486,3 +486,39 @@ func TestRedisDelayedMaxLengthDefaultsAndValidation(t *testing.T) {
 	_, err := NewWorkerE(WithAddr("127.0.0.1:1"), WithDelayedMaxLength(-1))
 	require.ErrorIs(t, err, queue.ErrInvalidConfiguration)
 }
+
+func TestRedisStatsReportsADelayStoreDepthFailure(t *testing.T) {
+	depthErr := errors.New("zcard failed")
+	worker := &Worker{
+		opts: newOptions(WithStreamName("jobs"), WithGroup("workers")),
+		readGroups: func(context.Context, string) ([]redis.XInfoGroup, error) {
+			return []redis.XInfoGroup{{Name: "workers"}}, nil
+		},
+		delayedDepth: func(context.Context) (int64, error) { return 0, depthErr },
+	}
+
+	stats, err := worker.Stats(t.Context())
+
+	require.ErrorIs(t, err, depthErr)
+	assert.Equal(t, Stats{}, stats)
+}
+
+// TestRedisDelayedMaxLengthZeroIsUnbounded fills the delay store to the
+// default capacity in one cheap command: a default worker then rejects the
+// next delayed job, and a worker with WithDelayedMaxLength(0) accepts it.
+func TestRedisDelayedMaxLengthZeroIsUnbounded(t *testing.T) {
+	server := miniredis.RunT(t)
+	bounded, client := newDelayedWorker(t, server)
+	unbounded, _ := newDelayedWorker(t, server, WithDelayedMaxLength(0))
+	members := make([]redis.Z, streamqueue.DefaultDelayedMaxLength)
+	for index := range members {
+		members[index] = redis.Z{Score: 1, Member: fmt.Sprintf("%032x:filler", index)}
+	}
+	require.NoError(t, client.ZAdd(t.Context(), delayedKey(t, "jobs"), members...).Err())
+	message := job.NewMessage(rawMessage("one more"))
+	farFuture := time.Now().AddDate(1, 0, 0)
+
+	require.ErrorIs(t, bounded.QueueAt(t.Context(), &message, farFuture), queue.ErrDelayStoreFull)
+	require.NoError(t, unbounded.QueueAt(t.Context(), &message, farFuture))
+	assert.Equal(t, streamqueue.DefaultDelayedMaxLength+1, waitingLength(t, client))
+}
