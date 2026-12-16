@@ -3,7 +3,7 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
-## Unreleased
+## 2.4.0 - 2026-12-16
 
 ### Added
 
