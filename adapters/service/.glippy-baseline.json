@@ -1,0 +1,47 @@
+{
+  "schema_version": 2,
+  "entries": [
+    {
+      "rule_id": "call-without-context",
+      "path": "health_lifecycle_test.go",
+      "message_key": "call-without-context",
+      "source_fingerprint": "5c2db673e3580897494fbcfc3acbdefcbd042aa67bf209039b02c34d49c7acd2",
+      "count": 1
+    },
+    {
+      "rule_id": "call-without-context",
+      "path": "process_termination_test.go",
+      "message_key": "call-without-context",
+      "source_fingerprint": "3d28d33b54221c2df813062f92b91c5411b2b9956f2882420b60e3c3096ff48a",
+      "count": 1
+    },
+    {
+      "rule_id": "call-without-context",
+      "path": "process_termination_test.go",
+      "message_key": "call-without-context",
+      "source_fingerprint": "e2fba0fb8a28be6fe3c1f7e8df7294f6481594cb2aae3b5f2d5527b8e840250a",
+      "count": 1
+    },
+    {
+      "rule_id": "unchecked-scanner-error",
+      "path": "process_termination_test.go",
+      "message_key": "scanner-error-not-checked",
+      "source_fingerprint": "50f3e0c744cbecb57b2d6908606b30a61ef312a4c5b39e8bb8ed51488b690db1",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "queueservice.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "0b55a3e41569ca3c7c01699f06eab709363493679bf0137c82716a733ec495ba",
+      "count": 1
+    },
+    {
+      "rule_id": "nil-flow",
+      "path": "queueservice.go",
+      "message_key": "nil-field-access",
+      "source_fingerprint": "6089e3873369e8e16f0f4d089abad1f5914042d4489503190c70a36c34cdcd24",
+      "count": 1
+    }
+  ]
+}
