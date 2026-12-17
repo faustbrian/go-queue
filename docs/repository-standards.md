@@ -32,20 +32,14 @@ concepts.
 
 ## Mandatory Automation
 
-This repository's `ci.yml` consumes immutable shared CI and checksum-qualified
-public Tools. PR, main and scheduled runs use bounded local verification with
-fail-closed Required and security checks; explicit `release_dry_run` selects
-full release rehearsal. Verification uses Go 1.27.3 while all module minima
-remain Go 1.27.0. Reachable dependency scanning uses `govulncheck` in the
-applicable security/full route.
+This repository's `ci.yml` runs `scripts/check.sh` with tools pinned in
+`tools/go.mod` on pull requests, main and a weekly schedule, with fail-closed
+Required, CodeQL, secret scanning and API compatibility checks. Verification
+uses the Go version in `.go-version` while all module minima remain Go 1.27.0.
+Reachable dependency scanning uses `govulncheck`.
 
-The root Make interface provides `config`, `inventory`, `cohesion`,
-`repository-check`, `specification-check`, `workflows`, `check`, `ci`,
-`specification-check-online`, and `check-full`. The first specification route
-is offline; full qualification preserves online authority and all configured
-API, mutation, fuzz, integration and benchmark operations. Nested module Make
-targets retain their distinct full contracts. Publication is a separate,
-explicitly authorized operation, not a root semantic-release Make target.
+Nested module Make targets retain their distinct contracts. Publication is a
+separate, explicitly authorized operation, not a semantic-release target.
 
 The package family shares the `GO-SAFETY-1` baseline. It forbids `unsafe`,
 cgo, and `go:linkname` in production code and standardizes ownership,

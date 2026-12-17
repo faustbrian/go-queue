@@ -53,6 +53,4 @@ See the [technical guide](docs/reference.md), [documentation index](docs/README.
 
 ## Navigation
 
-Continue with the [parent documentation index](../../docs/README.md) or the
-[versioned Golib ecosystem index](https://github.com/faustbrian/go-library-tools/blob/v1.8.4/docs/ecosystem/README.md)
-for cross-package selection and ownership.
+Continue with the [parent documentation index](../../docs/README.md).

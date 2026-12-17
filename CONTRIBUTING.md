@@ -4,7 +4,7 @@
 
 1. Read [`AGENTS.md`](AGENTS.md) and the affected module's docs.
 2. Run the focused Go tests for the affected package.
-3. Identify owned dependencies and reverse dependants in `modules.json`.
+3. Identify dependants among this repository's modules (`.`, `adapters/rabbitmq`, `adapters/service`).
 4. Preserve unrelated work and generated/corpus provenance.
 
 ## Changes
@@ -24,8 +24,8 @@ the affected stable decision entries, and complete the Specification Decisions
 section of the pull request template. An unresolved interpretation or stale
 source pin is release-blocking; peer behavior cannot silently select policy.
 
-Explicit full mutation qualification must finish with zero surviving viable
-mutants; it is not a prerequisite for every ordinary edit.
+Mutation testing is optional and local, not a prerequisite for ordinary
+edits.
 
 Do not add package-local workflows, permanent replacements, machine-specific
 paths, bypass flags, broad mutation exclusions, or aggregate quality metrics
@@ -33,24 +33,42 @@ that hide a failing package.
 
 ## Verification
 
-Use Go 1.27.3 for verification; the modules' minimum remains Go 1.27.0.
-From the root, ordinary standalone tests need neither sibling repositories nor
-building the verifier release from source:
+Use the Go version in `.go-version` for verification; the modules' minimum
+remains Go 1.27.0. From the root, ordinary standalone tests need neither
+sibling repositories nor services:
 
 ```bash
 GOWORK=off go test ./... -count=1 -timeout=3m
 ```
 
 Run the same command from an affected nested module to test that module. This
-untagged route does not run the configured live-backend integration tests.
-`make check` and `make ci` use the checksum-pinned public CLI and bounded
-`--local --all` route, which runs deterministic tests, fuzz seeds and the named
-local risk check, without active fuzz exploration. Committed-range CI supplies
-`--base-sha` to select active smoke for affected fuzz targets. The manifest still requires
-NATS, NSQ, Redis and Valkey with the `integration` tag for the root; the service
-adapter additionally requires RabbitMQ. Have Docker and these fixtures available
-for the manifest-driven route. The other three nested modules declare no services
-or test tags. No sibling checkout or goal ledger is a contributor prerequisite.
+untagged route does not run the live-backend integration tests.
+
+`scripts/check.sh` runs the same checks as CI: `go vet`, `go test -race`, the
+glippy lint configured in `.glippy.toml`, govulncheck and gosec, for every
+module. Tool versions are pinned in `tools/go.mod`, so the Go toolchain is the
+only prerequisite. Run one step with `scripts/check.sh test` (or `build`,
+`vet`, `lint`, `vuln`, `gosec`). `API_BASE=<commit> scripts/check.sh api` fails
+on incompatible API changes since that commit; CI runs it against the pull
+request's base.
+
+Vet and tests use the `integration` build tag. The root module's NATS, NSQ,
+Redis and Valkey tests start their own pinned containers, so they need Docker.
+The service adapter's durable-backend tests need `TEST_REDIS_ADDRESS` and
+`TEST_VALKEY_ADDRESS`. The RabbitMQ adapter's tests need the TLS broker that
+`scripts/rabbitmq-adapter.sh` starts, which also needs jq, curl and openssl:
+
+```bash
+state="$(mktemp)"
+RABBITMQ_ADAPTER_STATE_FILE="$state" scripts/rabbitmq-adapter.sh start
+export RABBITMQ_ADAPTER_TASK_ROOT="$(jq -er .task_root "$state")"
+export RABBITMQ_ADAPTER_LIVE_CONFIG="$(jq -er .live_config "$state")"
+TEST_REDIS_ADDRESS=127.0.0.1:6380 TEST_VALKEY_ADDRESS=127.0.0.1:6379 scripts/check.sh test
+scripts/rabbitmq-adapter.sh stop
+```
+
+Never point these tests at a shared or production service. Service
+pod-integration exercises its separate Kind fixture and is not part of CI.
 
 The selected root race checks atomic ring admission and release admission/drain
 ownership, once within two minutes:
@@ -59,43 +77,31 @@ ownership, once within two minutes:
 GOWORK=off go test -race . -run '^Test(RingCapacityIsAtomicUnderConcurrentEnqueue|ReleaseContextStopsAdmissionAndDrainsHandlersBeforeShutdown)$' -count=1 -timeout=2m
 ```
 
-Normal tests execute saved fuzz seeds, not active exploration. For a changed
-codec, select one target and package for active exploration:
+Normal tests execute saved fuzz seeds, not active exploration. CI runs a
+10,000-iteration smoke for every native fuzz target. For a changed codec,
+select one target and package for active exploration:
 
 ```bash
 GOWORK=off go test ./job -run '^$' -fuzz '^FuzzDecodeE$' -fuzztime=2s -timeout=2m
-golib mutation --module . --package ./job
 ```
 
-The second command is optional focused local mutation, not full qualification.
-Agent-run Go commands must use a task-owned disposable `GOCACHE` and remove it
-after the bounded run.
+glippy accepts the existing findings recorded in each module's
+`.glippy-baseline.json`; new findings fail. Fix a finding, or suppress it
+inline with `//glippy:ignore <rule> <reason>`. Secret scanning runs gitleaks
+with `.gitleaks.toml`:
 
-Shared PR, main and scheduled CI use the bounded route. `make check-full` and
-the explicit `release_dry_run` workflow input retain full qualification: all 17
-native fuzz targets at 10,000 iterations/20-minute limits, full race, coverage,
-mutation, API compatibility, security, benchmarks, and selected RabbitMQ
-integration operations. `make specification-check` is offline;
-`make specification-check-online` retains explicit online source authority.
-Full RabbitMQ fixtures require Docker and jq; service pod-integration exercises
-its separate Kind fixture, not ordinary standalone Go tests. Nested module
-Make `check` targets retain their existing full contracts. Use the
-[release guide](docs/releasing.md) for deliberate release qualification and
-publication. Report unavailable or failing commands without claiming release
-readiness from the bounded gate.
+```bash
+GOWORK=off go tool -modfile=tools/go.mod gitleaks git --config=.gitleaks.toml --redact --no-banner .
+```
+
+Reviewed false positives go in `.gitleaksignore` as exact finding
+fingerprints. Nested module Make `check` targets retain their existing
+contracts. Use the [release guide](docs/releasing.md) for deliberate release
+checks and publication. Report unavailable or failing commands honestly.
 
 ## Adding A Module
 
 Follow [repository structure policy](AGENTS.md#repository-structure). New modules
-require an explicit purpose, ownership boundary, dependency review, package
-catalog entry, full quality gates, documentation, changelog, license, security
-policy, compatibility plan, and release dry-run.
-
-## Source Documentation
-
-Install the checksum-pinned public verifier declared in `.golib.yaml`.
-`make source-docs-check` validates objective Go comment, marker, link and
-generated-producer structure; `make check`, `make check-full` and `make ci`
-require it before their existing checks. Shared CI runs the same strict
-contract and includes its result in Required. This is structural enforcement,
-not a substitute for source-truth review or behavioral verification.
+require an explicit purpose, ownership boundary, dependency review, full
+quality gates, documentation, changelog, license, security policy and
+compatibility plan.

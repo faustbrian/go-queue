@@ -3,6 +3,19 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## Unreleased
+
+### Changed
+
+- Run CI with this repository's own `scripts/check.sh` and standard tools
+  pinned in `tools/go.mod`: `go vet`, race-enabled and `integration`-tagged
+  tests for every module, glippy, govulncheck, gosec, gitleaks and apidiff,
+  with Redis and Valkey as service containers and the TLS RabbitMQ adapter
+  broker started by `scripts/rabbitmq-adapter.sh`. The repository no longer
+  depends on go-library-tools; `.golib.yaml`, `modules.json`, `packages.json`,
+  the root Makefile, the cspell setup, the API text baselines and the
+  `.verification` evidence are removed.
+
 ## 2.4.0 - 2026-12-16
 
 ### Added

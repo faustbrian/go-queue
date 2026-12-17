@@ -1,7 +1,6 @@
 # Documentation
 
-[Package README](../README.md) ·
-[Versioned ecosystem index](https://github.com/faustbrian/go-library-tools/blob/v1.8.4/docs/ecosystem/README.md)
+[Package README](../README.md)
 
 Use this index to evaluate backend guarantees before deploying workers.
 
@@ -52,6 +51,5 @@ Use this index to evaluate backend guarantees before deploying workers.
 ## Maintainers
 
 - [Repository standards](repository-standards.md)
-- [Source documentation audit](source-documentation-audit.md)
 - [Contributing](../CONTRIBUTING.md)
 - [Release history](../CHANGELOG.md)
