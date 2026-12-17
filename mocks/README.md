@@ -31,10 +31,9 @@ Two independent output directories produced identical bytes with these inputs.
 Generated file headers truthfully record MockGen and its relative commands;
 the pinned directives and this record identify the selected producer version.
 
-The inherited generator version is still unknown. The
-[historical source audit](../docs/source-documentation-audit.md) retains the
-original failed reproduction and provenance uncertainty; this is a future
-producer migration, not historical attribution. The selected producer adds
+The inherited generator version is still unknown: the original reproduction
+failed and its provenance remains uncertain. This is a future producer
+migration, not historical attribution. The selected producer adds
 private `isgomock` markers and retains Worker parameter names. GoMock may now
 format mock arguments by type in unexpected-call diagnostics. Interface methods,
 recording and successful return behavior must remain compatible; generated

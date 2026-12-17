@@ -168,16 +168,12 @@ and [runnable example](examples/valkey).
 RabbitMQ migrations should use the [target-oriented adapter guide](adapters/rabbitmq/README.md).
 Release history is maintained in [CHANGELOG.md](CHANGELOG.md).
 
-For ecosystem-wide selection and ownership guidance, see the versioned
-[Golib ecosystem index](https://github.com/faustbrian/go-library-tools/blob/v1.8.4/docs/ecosystem/README.md)
-and [Persistence and durability family guidance](https://github.com/faustbrian/go-library-tools/blob/v1.8.4/docs/ecosystem/design-language.md#package-families-and-selection).
-
 ## Development
 
 Use `GOWORK=off go test ./... -count=1 -timeout=3m` for standalone untagged
-tests. `make check` and `make ci` are bounded, public-verifier routes with the
-manifest's real service and integration-tag requirements; `make check-full`
-retains explicit full qualification. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+tests. `scripts/check.sh` runs the same checks as CI, including the
+`integration`-tagged tests, which need Docker and the Redis, Valkey and
+RabbitMQ fixtures; CI provides them. See [CONTRIBUTING.md](CONTRIBUTING.md) for
 focused active fuzzing, lifecycle races, and backend fixtures.
 
 ## Contributing

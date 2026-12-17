@@ -4,7 +4,7 @@ set -euo pipefail
 
 operation="${1:-}"
 if [[ "${operation}" != start && "${operation}" != stop ]]; then
-    printf '%s\n' 'usage: ci-rabbitmq-adapter.sh <start|stop>' >&2
+    printf '%s\n' 'usage: scripts/rabbitmq-adapter.sh <start|stop>' >&2
     exit 2
 fi
 

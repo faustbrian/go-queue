@@ -296,10 +296,10 @@ exact statement coverage, fuzzing, allocation-reporting benchmarks,
 documentation examples, and package-scoped backend integration. Repository
 full qualification adds API compatibility, mutation, static analysis,
 vulnerability, secret, license, and SBOM checks without changing this module's
-test scope. From the repository root, `golib check --local --module adapters/service`
-selects bounded verification; its manifest still requires NATS, NSQ, RabbitMQ,
-Redis and Valkey with the integration tag. Untagged standalone Go tests from
-this module are separate from those service-backed routes.
+test scope. From the repository root, `scripts/check.sh` runs this module's
+tests with the integration tag; they need `TEST_REDIS_ADDRESS` and
+`TEST_VALKEY_ADDRESS`. Untagged standalone Go tests from this module are
+separate from those service-backed runs.
 
 `BenchmarkProducerPublish` and `BenchmarkHandlerDelivery` isolate adapter hot
 path overhead. `BenchmarkProducerDrain` and `BenchmarkLifecycleWorkerDrain`

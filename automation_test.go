@@ -22,7 +22,6 @@ func TestSharedRepositoryContract(t *testing.T) {
 		"CODE_OF_CONDUCT.md",
 		"CONTRIBUTING.md",
 		"LICENSE",
-		"Makefile",
 		"NOTICE",
 		"README.md",
 		"ROADMAP.md",

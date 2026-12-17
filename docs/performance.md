@@ -3,11 +3,19 @@
 [Documentation index](README.md)
 
 Benchmarks are explicit performance qualification, not ordinary local CI.
-`make -f verification/package.mk benchmark BENCH_TIME=100ms` runs the root
-campaign with bounded measurement time; Redis shutdown uses its separate `1x`
-budget. `make check-full` retains this campaign and the nested module benchmarks.
-The direct benchmark target does not provision brokers; provide the documented
-NATS, NSQ, Redis and Valkey fixtures before running broker-backed workloads.
+Run the root campaign with bounded measurement time; Redis shutdown uses its
+separate `1x` budget:
+
+```sh
+go test $(go list ./... | grep -v '/redisdb$') -run '^$' -bench . -benchmem -benchtime=100ms
+go test ./redisdb -run '^$' -bench '^BenchmarkRedis(Enqueue|Consume|Retry)$' -benchmem -benchtime=100ms
+go test ./redisdb -run '^$' -bench '^BenchmarkRedisShutdown$' -benchmem -benchtime=1x
+```
+
+Nested modules run theirs with `make benchmark` (service) or
+`go test ./... -run '^$' -bench .` from the module directory. The benchmarks
+do not provision brokers; provide the documented NATS, NSQ, Redis and Valkey
+fixtures before running broker-backed workloads.
 
 The suite measures root enqueue/consume/shutdown paths, job encoding, Redis
 Pub/Sub enqueue and consume, Redis Streams queue/stat operations, and Valkey
