@@ -448,6 +448,7 @@ func (w *Worker) decode(delivery streamqueue.Delivery) (core.TaskMessage, error)
 	if err != nil {
 		return nil, err
 	}
+	message.SetDeliveryAttempt(delivery.Attempts)
 	var once sync.Once
 	var settlementErr error
 	settle := func(action func() error) error {

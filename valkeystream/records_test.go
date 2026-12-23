@@ -774,15 +774,17 @@ func TestNativeFailureRecordingPrecedesRetryAndPropagatesErrors(t *testing.T) {
 		ID: "1-0", Body: message.Bytes(), Attempts: 1,
 	})
 	require.NoError(t, err)
+	assert.Equal(t, int64(1), decoded.(*job.Message).DeliveryAttempt())
 	require.NoError(t, decoded.(*job.Message).Nack())
 	assert.Equal(t, 1, transport.failureCalls)
 
 	transport.recordErr = errors.New("record failed")
 	message = job.NewMessage(rawMessage("payload"))
 	decoded, err = worker.decode(streamqueue.Delivery{
-		ID: "2-0", Body: message.Bytes(), Attempts: 1,
+		ID: "2-0", Body: message.Bytes(), Attempts: 2,
 	})
 	require.NoError(t, err)
+	assert.Equal(t, int64(2), decoded.(*job.Message).DeliveryAttempt())
 	assert.ErrorIs(t, decoded.(*job.Message).Nack(), transport.recordErr)
 }
 
