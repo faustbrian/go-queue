@@ -73,6 +73,13 @@ maps the stable concepts new adopters need.
 - `job.DefaultMaxMessageBytes` is one mebibyte and `job.MaxRetryCount` is 100.
 - `Message.Validate` checks execution metadata before enqueue or delivery.
 - `Message.SetAcknowledgement` is intended for backend implementers.
+- `job.AttemptFromContext` returns the `job.Attempt` the Queue sets on every
+  handler and Task context: `Delivery`, the backend's 1-based delivery count,
+  and `Handler`, the 1-based execution within that delivery. Valkey Streams
+  and NSQ record the delivery count with `Message.SetDeliveryAttempt` before
+  validation, the attempt-limit resolver and the handler run; other backends
+  leave it zero. `job.ContextWithAttempt` sets one for custom runners, and
+  `queuetest.Attempt` sets `Handler: 1` when the context carries none.
 
 ## Typed jobs
 

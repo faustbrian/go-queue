@@ -11,10 +11,12 @@ versioning and Keep a Changelog structure.
   returns a `job.Attempt` with `Delivery`, the backend's 1-based delivery
   count, and `Handler`, the 1-based execution within that delivery, which
   grows with each local retry `RetryCount` allows. The Queue sets it on every
-  handler and Task context. Valkey Streams records the delivery count through
-  the new `Message.SetDeliveryAttempt`, and `Message.DeliveryAttempt` reads it,
-  including from a `DeliveryValidator`; other backends leave `Delivery` zero.
-  `job.ContextWithAttempt` sets an attempt for custom runners and tests.
+  handler and Task context. Valkey Streams and NSQ record the delivery count
+  through the new `Message.SetDeliveryAttempt`, and `Message.DeliveryAttempt`
+  reads it, including from a `DeliveryValidator` and the Valkey attempt-limit
+  resolver; other backends leave `Delivery` zero. `job.ContextWithAttempt`
+  sets an attempt for custom runners, and `queuetest.Attempt` sets
+  `Handler: 1` when its context carries none.
 
 ### Changed
 

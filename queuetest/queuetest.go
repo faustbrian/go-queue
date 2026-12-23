@@ -256,6 +256,9 @@ func Attempt[T any](ctx context.Context, registry *typed.Registry, j typed.Job[T
 		return AttemptResult{Err: err, Classification: management.ClassifyFailure(err)}
 	}
 	message := job.NewMessage(rawMessage(body))
+	if _, ok := job.AttemptFromContext(ctx); !ok {
+		ctx = job.ContextWithAttempt(ctx, job.Attempt{Handler: 1})
+	}
 	err = registry.Handle(ctx, &message)
 	return AttemptResult{Err: err, Classification: management.ClassifyFailure(err)}
 }

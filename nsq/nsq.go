@@ -214,6 +214,7 @@ func (w *Worker) Request() (core.TaskMessage, error) {
 			func() error { task.Finish(); return nil },
 			func(handlerErr error) error { return w.settleNSQFailure(task, handlerErr) },
 		)
+		data.SetDeliveryAttempt(int64(task.Attempts))
 		return data, nil
 	case <-timer.C:
 		return nil, queue.ErrNoTaskInQueue

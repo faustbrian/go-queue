@@ -22,7 +22,7 @@ func TestHandlerContextCarriesTheAttempt(t *testing.T) {
 	var seen []job.Attempt
 	record := func(ctx context.Context) error {
 		attempt, ok := job.AttemptFromContext(ctx)
-		require.True(t, ok)
+		assert.True(t, ok)
 		mu.Lock()
 		defer mu.Unlock()
 		seen = append(seen, attempt)
