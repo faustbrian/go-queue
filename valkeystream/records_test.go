@@ -794,6 +794,7 @@ type recordTransportStub struct {
 	recordErr         error
 	failureCalls      int
 	deadLetterCalls   int
+	deadLetterErr     error
 	deadLetterFailure streamqueue.FailureMetadata
 }
 
@@ -854,7 +855,7 @@ func (s *recordTransportStub) DeadLetter(
 	s.deadLetterCalls++
 	s.deadLetterFailure = request.Failure
 
-	return nil
+	return s.deadLetterErr
 }
 func (*recordTransportStub) GroupState(context.Context, string, string) (streamqueue.GroupState, error) {
 	return streamqueue.GroupState{}, nil

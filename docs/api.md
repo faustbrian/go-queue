@@ -164,7 +164,9 @@ Queue options cover stream, group, consumer, hard source admission capacity,
 exact record retention, read batch, reclaim policy, dead-letter policy,
 explicit canceled failure codes that become terminal only after attempt
 exhaustion, logger, and handler. Infrastructure failures and unlisted
-cancellations remain pending.
+cancellations remain pending. `WithUndecodableObserver` observes each failed
+decode of a delivered entry, which no validator or handler sees; an entry
+whose dead-lettering failed is observed again on each redelivery.
 No `valkey-go` request, response, option, error, or connection type appears in
 these signatures.
 

@@ -236,6 +236,10 @@ idempotency key. Exactly-once processing is not claimed.
 Malformed encoded envelopes are moved directly to the dead-letter stream.
 Oversized encoded payloads are rejected at enqueue; an oversized broker entry
 is dead-lettered without copying its body into another stream.
+`WithUndecodableObserver` observes each such decode failure after the
+dead-letter attempt. An entry whose dead-lettering failed stays pending and is
+observed again on each redelivery, so observers deduplicate by entry ID or act
+only on `DeadLettered`.
 
 Failure and dead-letter readers reconstruct validated `job.Metadata` from the
 bounded outer job envelope without deserializing the arbitrary job payload.
