@@ -439,9 +439,12 @@ func (w *Worker) decode(delivery streamqueue.Delivery) (core.TaskMessage, error)
 		}
 		if deadLetterErr := w.deadLetter(deadLetter, failure); deadLetterErr != nil {
 			w.metrics.settlementFailures.Add(1)
-			return nil, errors.Join(err, deadLetterErr)
+			err = errors.Join(err, deadLetterErr)
+			w.observeUndecodable(delivery, failure.Code, false, err)
+			return nil, err
 		}
 		w.metrics.deadLettered.Add(1)
+		w.observeUndecodable(delivery, failure.Code, true, err)
 		return nil, err
 	}
 	message.SetDeliveryAttempt(delivery.Attempts)
@@ -505,6 +508,29 @@ func (w *Worker) decode(delivery streamqueue.Delivery) (core.TaskMessage, error)
 		},
 	)
 	return message, nil
+}
+
+func (w *Worker) observeUndecodable(
+	delivery streamqueue.Delivery,
+	code string,
+	deadLettered bool,
+	err error,
+) {
+	if w.opts.undecodable == nil {
+		return
+	}
+	defer func() {
+		if recover() != nil && w.opts.logger != nil {
+			w.opts.logger.Error("valkeystream: undecodable observer panicked")
+		}
+	}()
+	w.opts.undecodable(UndecodableDelivery{
+		ID:           delivery.ID,
+		Code:         code,
+		Attempts:     delivery.Attempts,
+		DeadLettered: deadLettered,
+		Err:          err,
+	})
 }
 
 func (w *Worker) resolveDeliveryAttemptLimit(

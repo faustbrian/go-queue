@@ -80,6 +80,9 @@ maps the stable concepts new adopters need.
   validation, the attempt-limit resolver and the handler run; other backends
   leave it zero. `job.ContextWithAttempt` sets one for custom runners, and
   `queuetest.Attempt` sets `Handler: 1` when the context carries none.
+- `valkeystream.WithUndecodableObserver` observes each stream entry the
+  Worker dead-letters because it cannot decode it, before any validator or
+  handler could see it.
 
 ## Typed jobs
 

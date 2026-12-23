@@ -3,6 +3,17 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## Unreleased
+
+### Added
+
+- `valkeystream.WithUndecodableObserver` calls an observer once for each
+  stream entry the Worker cannot decode into a job, after it tried to
+  dead-letter the entry, with the entry ID, the `malformed_delivery` or
+  `message_too_large` code, the broker delivery count, whether the entry
+  reached the dead-letter stream and the error. Such entries never reach a
+  `DeliveryValidator` or handler, so consumers could not report them before.
+
 ## 2.5.0 - 2026-12-23
 
 ### Added

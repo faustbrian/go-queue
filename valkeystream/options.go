@@ -61,6 +61,7 @@ type options struct {
 	replayDestinations      map[string]struct{}
 	delayedMoveMaxBytes     int64
 	delayedMaxLength        int64
+	undecodable             func(UndecodableDelivery)
 }
 
 // DeliveryAttemptLimitResolver selects the terminal broker-delivery ceiling
@@ -301,6 +302,36 @@ func WithDeliveryAttemptLimitResolver(
 		}
 		opts.deliveryAttemptLimit = resolver
 
+		return nil
+	}
+}
+
+// UndecodableDelivery describes one stream entry the Worker could not decode
+// into a job, which it dead-letters before any validator or handler runs.
+type UndecodableDelivery struct {
+	// ID is the stream entry ID.
+	ID string
+	// Code is malformed_delivery, or message_too_large for an entry over
+	// job.DefaultMaxMessageBytes.
+	Code string
+	// Attempts is the broker's 1-based delivery count of the entry.
+	Attempts int64
+	// DeadLettered reports whether the entry reached the dead-letter stream.
+	DeadLettered bool
+	// Err is the decode error, joined with the dead-letter error when
+	// dead-lettering failed.
+	Err error
+}
+
+// WithUndecodableObserver calls observe once for each stream entry the Worker
+// cannot decode, after it tried to dead-letter the entry. observe runs on the
+// delivery path, so it must return quickly; a panic in it is recovered.
+func WithUndecodableObserver(observe func(UndecodableDelivery)) Option {
+	return func(opts *options) error {
+		if observe == nil {
+			return invalidOption("undecodable observer", errors.New("observer is required"))
+		}
+		opts.undecodable = observe
 		return nil
 	}
 }
