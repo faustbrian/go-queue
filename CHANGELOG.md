@@ -9,8 +9,9 @@ versioning and Keep a Changelog structure.
 
 - `valkeystream.WithoutDelayedStore` turns off a stream's delay store for
   deployments that never schedule delayed jobs. A Worker then starts no
-  delayed-job mover and reads no delayed depth, so it touches only its stream
-  keys, and `QueueAt` returns `queue.ErrUnsupported`. Since v2.2.0 every
+  delayed-job mover and reads no delayed depth, so it touches no delay store
+  key, and `QueueAt` returns `queue.ErrUnsupported`. Every producer and
+  worker of the stream must use it. Since v2.2.0 every
   Worker moved due delayed jobs from `{stream}:delayed` each second, which an
   access rule granting only a stream-name prefix refuses.
 

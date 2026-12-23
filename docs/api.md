@@ -167,8 +167,8 @@ exhaustion, logger, and handler. Infrastructure failures and unlisted
 cancellations remain pending. `WithUndecodableObserver` observes each failed
 decode of a delivered entry, which no validator or handler sees; an entry
 whose dead-lettering failed is observed again on each redelivery.
-`WithoutDelayedStore` turns off the delay store, so a Worker touches only its
-stream keys and `QueueAt` returns `queue.ErrUnsupported`.
+`WithoutDelayedStore` turns off the delay store, so a Worker touches no delay
+store key and `QueueAt` returns `queue.ErrUnsupported`.
 No `valkey-go` request, response, option, error, or connection type appears in
 these signatures.
 

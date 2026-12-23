@@ -79,7 +79,8 @@ type Stats struct {
 	// SettlementFailures counts failed ack and dead-letter operations.
 	SettlementFailures uint64
 	// DelayedDepth is the number of jobs waiting in the stream's delay store,
-	// or zero when the transport has no delay store.
+	// or zero when the transport or stream name has no delay store or the
+	// Worker runs WithoutDelayedStore.
 	DelayedDepth int64
 	// DelayedMoved counts delayed jobs this Worker moved to the stream since
 	// it started. It may undercount after an ambiguous move error; sum it

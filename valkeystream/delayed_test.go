@@ -175,6 +175,15 @@ func TestValkeyWorkerWithoutDelayedStoreTouchesOnlyItsStreams(t *testing.T) {
 	assert.Zero(t, transport.callCount(), "a worker without a delay store must never move delayed jobs")
 }
 
+// A Publisher without a delay store rejects QueueAt before any command.
+func TestValkeyPublisherWithoutDelayedStoreRejectsQueueAt(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	require.NoError(t, WithoutDelayedStore()(&opts))
+	transport := &fakeDelayedTransport{fakeTransport: newFakeTransport(streamqueue.Delivery{})}
+	err := scheduleDelayed(t.Context(), transport, opts, time.Now().Add(time.Minute), []byte("job"))
+	assert.ErrorIs(t, err, queue.ErrUnsupported)
+}
+
 // fakeMove is one scripted MoveDueDelayed result.
 type fakeMove struct {
 	moved int64

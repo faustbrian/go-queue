@@ -309,10 +309,12 @@ func WithDeliveryAttemptLimitResolver(
 
 // WithoutDelayedStore turns off the stream's delay store for a deployment
 // that never schedules delayed jobs: a Worker starts no delayed-job mover and
-// reads no delayed depth, so it touches no key but its streams, and QueueAt
-// returns queue.ErrUnsupported. Use it where access control grants only the
-// stream keys, since the delay store key carries the stream name as a hash
-// tag, such as {name}:delayed, outside a name-prefix grant.
+// reads no delayed depth, so it touches no delay store key, and QueueAt
+// returns queue.ErrUnsupported on a Worker or Publisher. Every producer and
+// worker of the stream must use it, because a delayed job another client
+// schedules would never be moved. Use it where access control grants only a
+// stream-name prefix, since the delay store key carries the stream name as a
+// hash tag, such as {name}:delayed.
 func WithoutDelayedStore() Option {
 	return func(opts *options) error {
 		opts.delayedDisabled = true
