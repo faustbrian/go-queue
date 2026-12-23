@@ -152,6 +152,38 @@ func TestValkeyWorkerStartsNoMoverForAnUnsupportedStream(t *testing.T) {
 	assert.Zero(t, transport.callCount(), "a stream without a delay store must never be moved")
 }
 
+// Without a delay store the worker moves nothing, reads no delayed depth and
+// rejects QueueAt, so it touches no key but its streams.
+func TestValkeyWorkerWithoutDelayedStoreTouchesOnlyItsStreams(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	require.NoError(t, WithoutDelayedStore()(&opts))
+	opts.delayedPollInterval = time.Millisecond
+	transport := &fakeDelayedTransport{
+		fakeTransport: newFakeTransport(streamqueue.Delivery{}),
+		depthErr:      errors.New("NOPERM delayed key"),
+	}
+
+	worker := newWorkerForTransport(opts, transport)
+	time.Sleep(50 * time.Millisecond)
+	stats, err := worker.Stats(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, stats.DelayedDepth)
+	task := job.NewTask(nil)
+	assert.ErrorIs(t, worker.QueueAt(t.Context(), &task, time.Now().Add(time.Minute)), queue.ErrUnsupported)
+	require.NoError(t, worker.Shutdown())
+
+	assert.Zero(t, transport.callCount(), "a worker without a delay store must never move delayed jobs")
+}
+
+// A Publisher without a delay store rejects QueueAt before any command.
+func TestValkeyPublisherWithoutDelayedStoreRejectsQueueAt(t *testing.T) {
+	opts := defaultWorkerOptions(t)
+	require.NoError(t, WithoutDelayedStore()(&opts))
+	transport := &fakeDelayedTransport{fakeTransport: newFakeTransport(streamqueue.Delivery{})}
+	err := scheduleDelayed(t.Context(), transport, opts, time.Now().Add(time.Minute), []byte("job"))
+	assert.ErrorIs(t, err, queue.ErrUnsupported)
+}
+
 // fakeMove is one scripted MoveDueDelayed result.
 type fakeMove struct {
 	moved int64

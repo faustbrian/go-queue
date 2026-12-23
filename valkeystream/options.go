@@ -62,6 +62,7 @@ type options struct {
 	delayedMoveMaxBytes     int64
 	delayedMaxLength        int64
 	undecodable             func(UndecodableDelivery)
+	delayedDisabled         bool
 }
 
 // DeliveryAttemptLimitResolver selects the terminal broker-delivery ceiling
@@ -304,6 +305,27 @@ func WithDeliveryAttemptLimitResolver(
 
 		return nil
 	}
+}
+
+// WithoutDelayedStore turns off the stream's delay store for a deployment
+// that never schedules delayed jobs: a Worker starts no delayed-job mover and
+// reads no delayed depth, so it touches no delay store key, and QueueAt
+// returns queue.ErrUnsupported on a Worker or Publisher. Every producer and
+// worker of the stream must use it, because a delayed job another client
+// schedules would never be moved. Use it where access control grants only a
+// stream-name prefix, since the delay store key carries the stream name as a
+// hash tag, such as {name}:delayed.
+func WithoutDelayedStore() Option {
+	return func(opts *options) error {
+		opts.delayedDisabled = true
+		return nil
+	}
+}
+
+// delayStore reports whether the stream has a delay store to move, measure
+// and schedule into.
+func (opts options) delayStore() bool {
+	return !opts.delayedDisabled && delayedStreamSupported(opts.stream)
 }
 
 // UndecodableDelivery describes one stream entry the Worker could not decode

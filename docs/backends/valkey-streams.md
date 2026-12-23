@@ -83,7 +83,8 @@ hash tag, such as `x}y` or `{}jobs`, could not share that slot, so `QueueAt`
 returns `ErrUnsupported` for it. Each score is the due time in Unix
 milliseconds.
 
-Every worker of the stream moves due jobs into the stream about once a second,
+Unless it runs `WithoutDelayedStore`, every worker of the stream moves due
+jobs into the stream about once a second,
 in batches of 100, with one atomic script that appends each job and removes it
 from the set, so concurrent workers never append a job twice. Each batch also
 stops before the job that would take its payload over 4 MiB;
@@ -129,6 +130,7 @@ depth only once moved.
 | `WithGroup` | `golang-queue` | Consumer group created from ID `0` |
 | `WithConsumer` | `queue-PID` | Stable, non-empty worker identity |
 | `WithMaxLength` | 10,000 | Positive hard source-stream admission capacity |
+| `WithoutDelayedStore` | Off | No delay store: no mover, no delayed depth, and `QueueAt` returns `ErrUnsupported` |
 | `WithDelayedMaxLength` | 100,000 | Positive capacity of the delay store, separate from `WithMaxLength`; a full store returns `ErrDelayStoreFull` |
 | `WithDelayedMoveMaxBytes` | 4 MiB | Positive payload bound for one move of due delayed jobs; a larger single job still moves alone |
 | `WithRecordRetention` | Disabled | Positive exact maximum for failure and dead-letter streams |
@@ -202,7 +204,9 @@ dial failures return fixed safe text while preserving the native cause for
 Grant producer-only identities `PING`, `EVAL`, `XLEN`, and `XADD` access to the
 source stream. Workers additionally require `XGROUP CREATE`, `XREADGROUP`,
 `XACK`, `XPENDING`, `XAUTOCLAIM`, `XINFO GROUPS`, `XDEL`, `XRANGE`, and
-append/read access to the configured failure and dead-letter streams.
+append/read access to the configured failure and dead-letter streams, plus
+`EVAL` and `ZCARD` access to the delay store key `{stream}:delayed` unless
+they run `WithoutDelayedStore`.
 
 ## Delivery, retry, and dead-letter behavior
 

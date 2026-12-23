@@ -79,7 +79,8 @@ type Stats struct {
 	// SettlementFailures counts failed ack and dead-letter operations.
 	SettlementFailures uint64
 	// DelayedDepth is the number of jobs waiting in the stream's delay store,
-	// or zero when the transport has no delay store.
+	// or zero when the transport or stream name has no delay store or the
+	// Worker runs WithoutDelayedStore.
 	DelayedDepth int64
 	// DelayedMoved counts delayed jobs this Worker moved to the stream since
 	// it started. It may undercount after an ambiguous move error; sum it
@@ -150,7 +151,7 @@ func newWorkerForTransport(opts options, transport streamqueue.Transport) *Worke
 	worker.wait.Add(2)
 	go worker.readLoop()
 	go worker.reclaimLoop()
-	if delayed, ok := transport.(delayedTransport); ok && delayedStreamSupported(opts.stream) {
+	if delayed, ok := transport.(delayedTransport); ok && opts.delayStore() {
 		worker.wait.Add(1)
 		go worker.moveDelayedLoop(delayed)
 	}
@@ -220,7 +221,7 @@ func scheduleDelayed(
 		return queue.ErrInvalidDueTime
 	}
 	delayed, ok := transport.(delayedTransport)
-	if !ok {
+	if !ok || opts.delayedDisabled {
 		return queue.ErrUnsupported
 	}
 	ctx, cancel := context.WithTimeout(ctx, opts.commandTimeout)
@@ -246,7 +247,7 @@ func (w *Worker) Stats(ctx context.Context) (Stats, error) {
 		SettlementFailures: w.metrics.settlementFailures.Load(),
 		DelayedMoved:       w.metrics.delayedMoved.Load(),
 	}
-	if delayed, ok := w.transport.(delayedTransport); ok && delayedStreamSupported(w.opts.stream) {
+	if delayed, ok := w.transport.(delayedTransport); ok && w.opts.delayStore() {
 		stats.DelayedDepth, err = delayed.DelayedDepth(ctx, w.opts.stream)
 		if err != nil {
 			return Stats{}, err
