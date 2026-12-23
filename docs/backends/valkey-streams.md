@@ -236,6 +236,11 @@ idempotency key. Exactly-once processing is not claimed.
 Malformed encoded envelopes are moved directly to the dead-letter stream.
 Oversized encoded payloads are rejected at enqueue; an oversized broker entry
 is dead-lettered without copying its body into another stream.
+The delay store key is `{stream}:delayed`, or `stream:delayed` when the stream
+name has a hash tag, and every Worker moves its due jobs each second. A
+deployment whose access rule grants only a stream-name prefix and that never
+schedules delayed jobs uses `WithoutDelayedStore`.
+
 `WithUndecodableObserver` observes each such decode failure after the
 dead-letter attempt. An entry whose dead-lettering failed stays pending and is
 observed again on each redelivery, so observers deduplicate by entry ID or act
