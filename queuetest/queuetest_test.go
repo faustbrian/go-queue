@@ -195,6 +195,23 @@ func TestRecorderIsSafeForConcurrentDispatch(t *testing.T) {
 	queuetest.AssertPushedTimes(t, recorder, issueRefund, 50)
 }
 
+// Attempt runs the handler with an attempt on its context, as the Queue does,
+// and keeps one the caller already set.
+func TestAttemptSetsTheHandlerAttempt(t *testing.T) {
+	registry := typed.NewRegistry()
+	var seen []job.Attempt
+	require.NoError(t, typed.Register(registry, issueRefund, func(ctx context.Context, _ refund) error {
+		attempt, ok := job.AttemptFromContext(ctx)
+		assert.True(t, ok)
+		seen = append(seen, attempt)
+		return nil
+	}))
+	queuetest.Attempt(t.Context(), registry, issueRefund, refund{Order: "ok"})
+	given := job.Attempt{Delivery: 2, Handler: 3}
+	queuetest.Attempt(job.ContextWithAttempt(t.Context(), given), registry, issueRefund, refund{Order: "ok"})
+	assert.Equal(t, []job.Attempt{{Handler: 1}, given}, seen)
+}
+
 func TestAttemptClassifiesHandlerOutcomes(t *testing.T) {
 	registry := typed.NewRegistry()
 	require.NoError(t, typed.Register(registry, issueRefund, func(_ context.Context, value refund) error {

@@ -444,6 +444,7 @@ func (w *Worker) decode(delivery streamqueue.Delivery) (core.TaskMessage, error)
 		w.metrics.deadLettered.Add(1)
 		return nil, err
 	}
+	message.SetDeliveryAttempt(delivery.Attempts)
 	maximumDeliveryAttempts, err := w.resolveDeliveryAttemptLimit(message)
 	if err != nil {
 		return nil, err

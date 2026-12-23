@@ -47,6 +47,8 @@ type Message struct {
 	ack         func() error
 	nack        func() error
 	nackFailure func(error) error
+	// deliveryAttempt is the backend's 1-based delivery count, or zero.
+	deliveryAttempt int64
 
 	// Timeout is the positive total handler/retry budget; constructors default
 	// to 60 minutes. Timeout signals cancellation, not forced completion.
@@ -100,6 +102,19 @@ func (m *Message) SetFailureAcknowledgement(
 	m.ack = ack
 	m.nack = nil
 	m.nackFailure = nack
+}
+
+// SetDeliveryAttempt records how many times the backend has delivered this
+// message, counting this delivery from one. Backends that track redelivery
+// call it before the handler runs; a value below one records unknown.
+func (m *Message) SetDeliveryAttempt(attempt int64) {
+	m.deliveryAttempt = max(attempt, 0)
+}
+
+// DeliveryAttempt returns the backend delivery count SetDeliveryAttempt
+// recorded, or zero when the backend does not track it.
+func (m *Message) DeliveryAttempt() int64 {
+	return m.deliveryAttempt
 }
 
 // AcknowledgementRequired reports whether backend settlement is attached.

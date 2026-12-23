@@ -500,13 +500,16 @@ func (q *Queue) handle(m *job.Message) error {
 			Jitter: m.Jitter,
 		}
 		delay := m.RetryDelay
+		attempt := job.Attempt{Delivery: m.DeliveryAttempt()}
 	loop:
 		for {
+			attempt.Handler++
+			attemptCtx := job.ContextWithAttempt(ctx, attempt)
 			// If a custom Task function is provided, use it; otherwise, use the worker's Run method.
 			if m.Task != nil {
-				err = m.Task(ctx)
+				err = m.Task(attemptCtx)
 			} else {
-				err = q.worker.Run(ctx, m)
+				err = q.worker.Run(attemptCtx, m)
 			}
 
 			// Retry only recoverable handler failures. Permanent, malformed,
