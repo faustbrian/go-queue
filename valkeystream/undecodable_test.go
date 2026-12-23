@@ -46,15 +46,28 @@ func TestUndecodableObserverSeesEachUndecodableEntryOnce(t *testing.T) {
 	assert.Error(t, observed[0].Err)
 	assert.Equal(t, "message_too_large", observed[1].Code)
 	assert.ErrorIs(t, observed[1].Err, job.ErrMessageTooLarge)
+	assert.True(t, observed[1].DeadLettered)
+	assert.Equal(t, int64(1), observed[1].Attempts)
+	assert.Equal(t, "3-0", observed[2].ID)
 	assert.False(t, observed[2].DeadLettered)
 	assert.ErrorIs(t, observed[2].Err, transport.deadLetterErr)
 
-	panicking := options{commandTimeout: time.Second}
+	// The entry whose dead-lettering failed stayed pending; its redelivery is
+	// observed again, settled this time.
+	transport.deadLetterErr = nil
+	_, err = worker.decode(streamqueue.Delivery{ID: "3-0", Body: []byte("not-json"), Attempts: 2})
+	require.Error(t, err)
+	require.Len(t, observed, 4)
+	assert.Equal(t, UndecodableDelivery{ID: "3-0", Code: "malformed_delivery", Attempts: 2, DeadLettered: true, Err: observed[3].Err}, observed[3])
+
+	logger := &countingLogger{}
+	panicking := options{commandTimeout: time.Second, logger: logger}
 	require.NoError(t, WithUndecodableObserver(func(UndecodableDelivery) { panic("observer") })(&panicking))
 	_, err = (&Worker{opts: panicking, transport: &recordTransportStub{}}).decode(
 		streamqueue.Delivery{ID: "5-0", Body: []byte("not-json"), Attempts: 1},
 	)
 	require.Error(t, err)
+	assert.Equal(t, int64(1), int64(logger.errors.Load()))
 
 	require.Error(t, WithUndecodableObserver(nil)(&options{}))
 }

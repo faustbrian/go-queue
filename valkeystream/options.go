@@ -316,16 +316,24 @@ type UndecodableDelivery struct {
 	Code string
 	// Attempts is the broker's 1-based delivery count of the entry.
 	Attempts int64
-	// DeadLettered reports whether the entry reached the dead-letter stream.
+	// DeadLettered reports whether dead-lettering settled the entry. When it
+	// is false the entry stays pending and is observed again on its next
+	// delivery, and it may already have a dead-letter record.
 	DeadLettered bool
 	// Err is the decode error, joined with the dead-letter error when
-	// dead-lettering failed.
+	// dead-lettering failed. It never contains the entry body but may quote
+	// invalid envelope metadata, so send Code, not Err's text, to external
+	// systems.
 	Err error
 }
 
-// WithUndecodableObserver calls observe once for each stream entry the Worker
-// cannot decode, after it tried to dead-letter the entry. observe runs on the
-// delivery path, so it must return quickly; a panic in it is recovered.
+// WithUndecodableObserver calls observe once for each failed decode of a
+// delivered stream entry, after the Worker tried to dead-letter it. An entry
+// whose dead-lettering failed stays pending and is observed again, with a
+// higher Attempts, each time it is redelivered; deduplicate by ID, or act
+// only on DeadLettered. observe runs on the delivery path and may run
+// concurrently: it must not block, for example by handing off to a buffered
+// channel, and a panic in it is recovered and logged.
 func WithUndecodableObserver(observe func(UndecodableDelivery)) Option {
 	return func(opts *options) error {
 		if observe == nil {

@@ -80,9 +80,6 @@ maps the stable concepts new adopters need.
   validation, the attempt-limit resolver and the handler run; other backends
   leave it zero. `job.ContextWithAttempt` sets one for custom runners, and
   `queuetest.Attempt` sets `Handler: 1` when the context carries none.
-- `valkeystream.WithUndecodableObserver` observes each stream entry the
-  Worker dead-letters because it cannot decode it, before any validator or
-  handler could see it.
 
 ## Typed jobs
 
@@ -167,7 +164,9 @@ Queue options cover stream, group, consumer, hard source admission capacity,
 exact record retention, read batch, reclaim policy, dead-letter policy,
 explicit canceled failure codes that become terminal only after attempt
 exhaustion, logger, and handler. Infrastructure failures and unlisted
-cancellations remain pending.
+cancellations remain pending. `WithUndecodableObserver` observes each failed
+decode of a delivered entry, which no validator or handler sees; an entry
+whose dead-lettering failed is observed again on each redelivery.
 No `valkey-go` request, response, option, error, or connection type appears in
 these signatures.
 
