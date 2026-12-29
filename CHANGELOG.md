@@ -3,6 +3,16 @@
 All notable changes are documented here. The project follows semantic
 versioning and Keep a Changelog structure.
 
+## 2.8.0 - 2026-12-29
+
+### Added
+
+- `batch.Poll` lists work immediately and handles one batch with a bounded
+  number of workers. It waits for the handlers to finish before starting
+  the next delay. Cancellation stops pending dispatch and waits for active
+  handlers. The caller still owns claims, retries and acknowledgement.
+  Existing workers and queue backends need no changes.
+
 ## 2.7.0 - 2026-12-23
 
 ### Added

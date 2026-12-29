@@ -65,6 +65,7 @@ this AMQP job adapter. No backend provides exactly-once application effects.
 | Import below `github.com/faustbrian/go-queue` | Responsibility | Release ownership |
 | --- | --- | --- |
 | root, `core`, `job` | Coordination, worker contracts, job envelopes | Root module |
+| `batch` | Poll a caller-owned source with bounded concurrency and drain each batch before waiting | Root module |
 | `typed`, `queuetest` | Optional typed jobs over JSON, delayed dispatch, and test recorder | Root module |
 | `redisdb`, `adapters/redisstream`, `valkeystream`, `nats`, `nsq` | Explicit native backends | Root module |
 | `management`, `managementhttp` | Capability-negotiated worker status and control | Root module |
@@ -122,6 +123,20 @@ clients. `managementhttp.NewFleetClient` can resolve a changing set of worker
 endpoints for multi-replica deployments, aggregate their status, route
 worker-specific commands, and fan queue or worker-group lifecycle commands to
 every current replica.
+
+## Polling a caller-owned source
+
+Use [batch.Poll](https://pkg.go.dev/github.com/faustbrian/go-queue/v2/batch#Poll)
+when an application already lists its own work. The first list runs
+immediately. The next interval starts when the last handler returns, not
+when the previous list started. A list error goes to `ListFailed` and
+the poller skips the entire result.
+
+Cancellation interrupts the wait for another batch or an available
+worker. The poller joins handlers it already admitted. The source still
+owns claims, expiry and recovery for work the poller never handed off.
+The handler decides whether to acknowledge, retry or leave an outcome
+unresolved. Use a queue backend instead when the queue must own delivery.
 
 ## Package Guarantees
 
